@@ -1,14 +1,29 @@
-import { loadDemoData, saveDemoData, resetDemoData as resetSeed, loadPrefs, savePrefs } from './services/storage.js';
+import {
+  loadDemoData,
+  saveDemoData,
+  resetDemoData as resetSeed,
+  loadPrefs,
+  savePrefs,
+  loadAuthSession,
+  saveAuthSession,
+  clearAuthSession,
+} from './services/storage.js';
 import {
   setApiBaseUrl,
   setDemoMode,
+  setAuthToken,
   getConnectionState,
   fetchAllCollections,
   createCollectionItem,
   updateCollectionItem,
   deleteCollectionItem,
   resetBackendDemoData,
+  loginAccount,
+  registerAccount,
+  logoutAccount,
+  fetchAuthMe,
 } from './services/api.js';
+import { CONFIG } from './config.js';
 import { setLang } from './i18n/index.js';
 
 export const COLLECTION_SLUGS = {
@@ -58,9 +73,11 @@ const listeners = new Set();
 
 const prefs = loadPrefs();
 let data = loadDemoData();
+let auth = loadAuthSession();
 
-// Apply saved prefs immediately
+// Apply saved prefs and auth token immediately
 setApiBaseUrl(prefs.apiBaseUrl);
+setAuthToken(auth.token);
 setLang(prefs.lang);
 if (prefs.lowBandwidth) {
   document.documentElement.setAttribute('data-low-bandwidth', 'true');
@@ -73,8 +90,17 @@ export const state = {
   get prefs() {
     return prefs;
   },
+  get auth() {
+    return auth;
+  },
+  get user() {
+    return auth?.user || null;
+  },
+  get isAuthenticated() {
+    return Boolean(auth?.token && auth?.user);
+  },
   get role() {
-    return prefs.role;
+    return auth?.user?.role || prefs.role;
   },
   get siteId() {
     return prefs.siteId;
@@ -83,6 +109,93 @@ export const state = {
     return getConnectionState().isLive;
   },
 };
+
+export async function loginWithPortal({ email, password, role }) {
+  if (getConnectionState().isLive) {
+    const res = await loginAccount({ email, password, role });
+    auth = { token: res.token, user: res.user };
+    setAuthToken(auth.token);
+    saveAuthSession(auth);
+    updatePrefs({
+      role: res.user.role,
+      siteId: res.user.defaultSiteId || prefs.siteId || 'all',
+    }, 'auth');
+    return { live: true, user: res.user };
+  }
+
+  // Offline demo login matching seeded portal accounts
+  const roleMeta = CONFIG.roles.find((r) => r.id === role);
+  if (!roleMeta) throw new Error('Unknown login portal.');
+  if (email.trim().toLowerCase() === roleMeta.demoEmail && password === roleMeta.demoPass) {
+    const user = {
+      id: `demo-${role}`,
+      name: `${roleMeta.portalTitle.replace(' Login', '')} (Offline Demo)`,
+      email: roleMeta.demoEmail,
+      role,
+      orgName: roleMeta.orgPlaceholder.replace(/^e\.g\.\s*/, ''),
+      defaultSiteId: 'all',
+    };
+    auth = { token: `demo-token-${role}`, user };
+    saveAuthSession(auth);
+    updatePrefs({ role }, 'auth');
+    return { live: false, user };
+  }
+  throw new Error('Invalid credentials in offline demo mode. Click "Fill Demo Credentials" or connect FastAPI.');
+}
+
+export async function registerWithPortal({ name, email, password, role, orgName, defaultSiteId }) {
+  if (getConnectionState().isLive) {
+    const res = await registerAccount({ name, email, password, role, orgName, defaultSiteId });
+    auth = { token: res.token, user: res.user };
+    setAuthToken(auth.token);
+    saveAuthSession(auth);
+    updatePrefs({
+      role: res.user.role,
+      siteId: res.user.defaultSiteId || 'all',
+    }, 'auth');
+    return { live: true, user: res.user };
+  }
+
+  const user = {
+    id: `demo-${Date.now().toString(36)}`,
+    name: name.trim(),
+    email: email.trim().toLowerCase(),
+    role,
+    orgName: orgName.trim(),
+    defaultSiteId: defaultSiteId || 'all',
+  };
+  auth = { token: `demo-token-${Date.now().toString(36)}`, user };
+  saveAuthSession(auth);
+  updatePrefs({ role, siteId: user.defaultSiteId }, 'auth');
+  return { live: false, user };
+}
+
+export async function verifyStoredSession() {
+  if (!auth?.token || !getConnectionState().isLive) return false;
+  try {
+    const me = await fetchAuthMe();
+    if (me && me.authMode === 'session-token') {
+      auth = { ...auth, user: me };
+      saveAuthSession(auth);
+      updatePrefs({ role: me.role }, 'auth');
+      return true;
+    }
+  } catch {
+    auth = { token: null, user: null };
+    setAuthToken(null);
+    clearAuthSession();
+    emit('auth');
+  }
+  return false;
+}
+
+export async function signOut() {
+  await logoutAccount();
+  auth = { token: null, user: null };
+  setAuthToken(null);
+  clearAuthSession();
+  emit('auth');
+}
 
 export function subscribe(fn) {
   listeners.add(fn);

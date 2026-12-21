@@ -767,3 +767,33 @@ export function savePrefs(prefs) {
     // ignore storage errors
   }
 }
+
+export function loadAuthSession() {
+  try {
+    const raw = localStorage.getItem(CONFIG.authKey);
+    if (!raw) return { token: null, user: null };
+    const parsed = JSON.parse(raw);
+    return {
+      token: parsed?.token || null,
+      user: parsed?.user || null,
+    };
+  } catch {
+    return { token: null, user: null };
+  }
+}
+
+export function saveAuthSession(session) {
+  try {
+    localStorage.setItem(CONFIG.authKey, JSON.stringify(session || { token: null, user: null }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearAuthSession() {
+  try {
+    localStorage.removeItem(CONFIG.authKey);
+  } catch {
+    // ignore storage errors
+  }
+}

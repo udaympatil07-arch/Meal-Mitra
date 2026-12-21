@@ -25,6 +25,15 @@ export class ApiError extends Error {
 let apiBaseUrl = CONFIG.defaultApiBaseUrl;
 let connectionStatus = 'demo'; // 'demo' | 'checking' | 'live' | 'error'
 let lastCheckMessage = 'Local demo mode selected (no backend probed).';
+let authToken = null;
+
+export function setAuthToken(token) {
+  authToken = token || null;
+}
+
+export function getAuthToken() {
+  return authToken;
+}
 
 export function setApiBaseUrl(url) {
   apiBaseUrl = String(url || CONFIG.defaultApiBaseUrl).trim().replace(/\/+$/, '');
@@ -58,6 +67,7 @@ async function request(path, { method = 'GET', body = null, timeoutMs = CONFIG.a
       method,
       headers: {
         ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         Accept: 'application/json',
         ...headers,
       },
@@ -96,6 +106,9 @@ async function request(path, { method = 'GET', body = null, timeoutMs = CONFIG.a
 export const API_ENDPOINTS = {
   health: '/api/health',
   profile: '/api/auth/me',
+  login: '/api/auth/login',
+  register: '/api/auth/register',
+  logout: '/api/auth/logout',
   sites: '/api/sites',
   wasteLogs: '/api/waste-logs',
   inventory: '/api/inventory',
@@ -276,9 +289,42 @@ export async function resetBackendDemoData() {
   return await request(API_ENDPOINTS.demoReset, { method: 'POST' });
 }
 
+export async function loginAccount({ email, password, role }) {
+  return await request(API_ENDPOINTS.login, {
+    method: 'POST',
+    body: { email, password, role },
+  });
+}
+
+export async function registerAccount(payload) {
+  return await request(API_ENDPOINTS.register, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function logoutAccount() {
+  if (!authToken || connectionStatus !== 'live') return { loggedOut: true };
+  try {
+    return await request(API_ENDPOINTS.logout, { method: 'POST' });
+  } catch {
+    return { loggedOut: true };
+  }
+}
+
+export async function fetchAuthMe() {
+  return await request(API_ENDPOINTS.profile);
+}
+
 export const apiClient = {
   request,
   probeBackend,
+  setAuthToken,
+  getAuthToken,
+  loginAccount,
+  registerAccount,
+  logoutAccount,
+  fetchAuthMe,
   listCollection,
   createCollectionItem,
   updateCollectionItem,

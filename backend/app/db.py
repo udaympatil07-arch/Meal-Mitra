@@ -9,8 +9,11 @@ to the browser.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
+import secrets
 import threading
 import uuid
 from datetime import date, datetime, timedelta
@@ -40,7 +43,24 @@ COLLECTION_PREFIXES: dict[str, str] = {
     "impact-ledger": "led",
     "menu-flags": "mflag",
     "sites": "site",
+    "users": "usr",
+    "sessions": "ses",
 }
+
+
+def hash_password(password: str, salt: str | None = None) -> str:
+    """PBKDF2-HMAC-SHA256 password hash stored as 'salt$hex'."""
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
+    return f"{salt}${digest}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    if not stored_hash or "$" not in stored_hash:
+        return False
+    salt, expected = stored_hash.split("$", 1)
+    candidate = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
+    return hmac.compare_digest(candidate, expected)
 
 
 def _iso_days(n: int) -> str:
@@ -126,6 +146,64 @@ def seed_data() -> dict[str, list[dict[str, Any]]]:
         "preferences": [
             {"id": "default", "lang": "en", "lowBandwidth": False},
         ],
+        "users": [
+            {
+                "id": "usr-kitchen-1",
+                "name": "Ravi Shetty (Kitchen Lead)",
+                "email": "kitchen@mealmitra.local",
+                "passwordHash": hash_password("kitchen123", "mm-seed-kitchen"),
+                "role": "kitchen",
+                "orgName": "Koramangala Community Kitchen",
+                "siteIds": ["site-kor", "site-ind", "site-jay"],
+                "defaultSiteId": "site-kor",
+                "isDemoUser": True,
+            },
+            {
+                "id": "usr-ngo-1",
+                "name": "Meera Nair (NGO Coordinator)",
+                "email": "ngo@mealmitra.local",
+                "passwordHash": hash_password("ngo123", "mm-seed-ngo"),
+                "role": "ngo",
+                "orgName": "Annapoorna Food Bank",
+                "siteIds": ["site-kor", "site-ind", "site-jay"],
+                "defaultSiteId": "all",
+                "isDemoUser": True,
+            },
+            {
+                "id": "usr-event-1",
+                "name": "Arjun Rao (Event Coordinator)",
+                "email": "events@mealmitra.local",
+                "passwordHash": hash_password("events123", "mm-seed-event"),
+                "role": "event_coordinator",
+                "orgName": "Bengaluru Campus Events Desk",
+                "siteIds": ["site-kor", "site-ind", "site-jay"],
+                "defaultSiteId": "site-kor",
+                "isDemoUser": True,
+            },
+            {
+                "id": "usr-vol-1",
+                "name": "Karthik Gowda (Pickup Driver)",
+                "email": "volunteer@mealmitra.local",
+                "passwordHash": hash_password("volunteer123", "mm-seed-vol"),
+                "role": "volunteer",
+                "orgName": "Meal Mitra Dispatch Fleet",
+                "siteIds": ["site-kor", "site-ind", "site-jay"],
+                "defaultSiteId": "all",
+                "isDemoUser": True,
+            },
+            {
+                "id": "usr-admin-1",
+                "name": "System Administrator",
+                "email": "admin@mealmitra.local",
+                "passwordHash": hash_password("admin123", "mm-seed-admin"),
+                "role": "admin",
+                "orgName": "Meal Mitra Governance",
+                "siteIds": ["site-kor", "site-ind", "site-jay"],
+                "defaultSiteId": "all",
+                "isDemoUser": True,
+            },
+        ],
+        "sessions": [],
     }
 
 

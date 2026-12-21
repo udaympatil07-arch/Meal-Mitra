@@ -183,12 +183,13 @@ export function renderWelcomePage(container) {
           <nav class="welcome-nav" aria-label="Welcome page navigation">
             <button type="button" class="welcome-nav-link" data-scroll-how>How It Works</button>
             <a href="#/features" class="welcome-nav-link">Features</a>
+            <a href="#/login" class="welcome-nav-link">Login Portals</a>
             <a href="#/about" class="welcome-nav-link">About / Team</a>
             <button type="button" class="topbar-pill" id="welcome-lang-btn" aria-label="Switch language">
               ${icon('globe', 14)}
               <span>${currentLang === 'kn' ? 'ಕನ್ನಡ' : 'EN'}</span>
             </button>
-            <button type="button" class="btn btn-lime btn-sm" data-get-started>Get Started</button>
+            <a href="#/login" class="btn btn-lime btn-sm">Login</a>
           </nav>
         </div>
       </header>
@@ -212,15 +213,24 @@ export function renderWelcomePage(container) {
               </p>
 
               <div class="welcome-cta-group">
-                <button type="button" class="btn btn-lime welcome-btn-lg" data-get-started>
-                  Get Started ${icon('arrowRight', 17)}
+                <a href="#/login" class="btn btn-lime welcome-btn-lg">
+                  Login Portals ${icon('arrowRight', 17)}
+                </a>
+                <button type="button" class="btn welcome-btn-outline welcome-btn-lg" data-get-started>
+                  Quick Demo Preview
                 </button>
-                <button type="button" class="btn welcome-btn-outline welcome-btn-lg" data-scroll-how>
+                <button type="button" class="btn welcome-btn-link welcome-btn-lg" data-scroll-how>
                   How It Works
                 </button>
-                <a href="#/features" class="btn welcome-btn-link welcome-btn-lg">
-                  Explore Features
-                </a>
+              </div>
+
+              <div class="welcome-portal-strip" aria-label="Direct role login portals">
+                <span class="welcome-portal-label">Direct Login:</span>
+                <a href="#/login/kitchen" class="welcome-portal-pill">Restaurant / Kitchen</a>
+                <a href="#/login/ngo" class="welcome-portal-pill">NGO Partner</a>
+                <a href="#/login/event_coordinator" class="welcome-portal-pill">Event Coordinator</a>
+                <a href="#/login/volunteer" class="welcome-portal-pill">Volunteer</a>
+                <a href="#/login/admin" class="welcome-portal-pill">Admin</a>
               </div>
 
               <p class="welcome-mode-note">

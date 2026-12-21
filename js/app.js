@@ -5,6 +5,8 @@ import {
   updatePrefs,
   mutate,
   syncFromBackend,
+  verifyStoredSession,
+  signOut,
   filterBySite,
   getUnreadNotificationsCount,
   getExpiryStatus,
@@ -27,8 +29,9 @@ import { renderImpactReportsPage } from './pages/impactReports.js?v=6';
 import { renderPartnersAdminPage } from './pages/partnersAdmin.js?v=6';
 import { renderSettingsPage } from './pages/settings.js?v=6';
 import { renderAboutPage } from './pages/about.js?v=6';
-import { renderWelcomePage } from './pages/welcome.js?v=6';
-import { renderOverviewPage } from './pages/overview.js?v=6';
+import { renderWelcomePage } from './pages/welcome.js?v=7';
+import { renderLoginPage } from './pages/login.js?v=7';
+import { renderOverviewPage } from './pages/overview.js?v=7';
 
 const NAV_GROUPS = [
   {
@@ -211,15 +214,39 @@ function renderSiteSelector() {
 
 function renderProfileControl() {
   const role = CONFIG.roles.find((r) => r.id === state.role) || CONFIG.roles[0];
+  const user = state.user;
+  const displayName = user ? user.name : t(role.labelKey);
+  const subLabel = user
+    ? `${t(role.labelKey)}${user.orgName ? ` · ${user.orgName}` : ''}`
+    : t('topbar.demoRolePreview');
+  const profileBtn = document.getElementById('profile-menu-btn');
+  profileBtn.setAttribute('aria-label', `${displayName} — ${subLabel}`);
+  profileBtn.setAttribute('title', `${displayName} (${subLabel})`);
   document.getElementById('profile-avatar').textContent = role.short;
-  document.getElementById('profile-role-label').textContent = t(role.labelKey);
-  document.getElementById('profile-mode-sub').textContent = t('topbar.demoRolePreview');
+  document.getElementById('profile-role-label').textContent = displayName;
+  document.getElementById('profile-mode-sub').textContent = subLabel;
 
   const menu = document.getElementById('profile-dropdown');
   menu.innerHTML = `
     <div class="dropdown-header">
-      <strong>${esc(t('topbar.demoRolePreview'))}</strong>
-      <small>${esc(t('topbar.roleDisclaimer'))}</small>
+      <strong>${esc(user ? user.name : t('topbar.demoRolePreview'))}</strong>
+      <small>${esc(user ? `${user.email} (${t(role.labelKey)})` : t('topbar.roleDisclaimer'))}</small>
+    </div>
+    <a href="#/login" class="dropdown-item" role="menuitem">
+      <span>${icon('users', 16)}</span>
+      <span><strong>${user ? 'Switch Account / Portal' : 'Sign In (Multi-Portal Login)'}</strong><span>Restaurant, NGO, Event Coordinator, Volunteer, Admin</span></span>
+    </a>
+    ${
+      user
+        ? `<button type="button" class="dropdown-item" role="menuitem" id="dropdown-signout-btn">
+            <span>${icon('x', 16)}</span>
+            <span><strong>Sign Out</strong><span>Return to login portals</span></span>
+          </button>`
+        : ''
+    }
+    <div class="dropdown-sep"></div>
+    <div class="dropdown-header" style="padding-top:6px;padding-bottom:4px;">
+      <small>Quick Role Preview</small>
     </div>
     ${CONFIG.roles
       .map(
@@ -243,6 +270,12 @@ function renderProfileControl() {
       <span><strong>${esc(t('nav.about'))}</strong><span>Team &amp; project identity</span></span>
     </a>
   `;
+
+  menu.querySelector('#dropdown-signout-btn')?.addEventListener('click', async () => {
+    await signOut();
+    toggleProfileDropdown(false);
+    navigate('#/login');
+  });
 
   menu.querySelectorAll('[data-role-pick]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -485,14 +518,19 @@ function renderCurrentRoute(scrollTop = true) {
   const route = parseHash();
   lastRoute = route;
 
-  if (route.section === 'welcome') {
+  if (route.section === 'welcome' || route.section === 'login') {
     shellEl.hidden = true;
     welcomeEl.hidden = false;
     toggleMobileSidebar(false);
     toggleNotificationsDrawer(false);
     toggleProfileDropdown(false);
-    renderWelcomePage(welcomeEl);
-    document.title = 'Welcome to Meal Mitra — Food Reduction and Expiry System Management';
+    if (route.section === 'login') {
+      renderLoginPage(welcomeEl, route.tab);
+      document.title = 'Sign In — Meal Mitra Multi-Portal Access';
+    } else {
+      renderWelcomePage(welcomeEl);
+      document.title = 'Welcome to Meal Mitra — Food Reduction and Expiry System Management';
+    }
     if (scrollTop) {
       window.scrollTo({ top: 0, behavior: state.prefs.lowBandwidth ? 'auto' : 'smooth' });
     }
@@ -622,8 +660,14 @@ function wireEvents() {
 
   subscribe((reason) => {
     if (lastRoute?.section === 'welcome') {
-      if (['prefs', 'reset', 'sync'].includes(reason)) {
+      if (['prefs', 'reset', 'sync', 'auth'].includes(reason)) {
         renderWelcomePage(welcomeEl);
+      }
+      return;
+    }
+    if (lastRoute?.section === 'login') {
+      if (['prefs', 'sync', 'auth'].includes(reason)) {
+        renderLoginPage(welcomeEl, lastRoute.tab);
       }
       return;
     }
@@ -632,7 +676,7 @@ function wireEvents() {
     renderProfileControl();
     renderStatusRibbon();
     updateLangControl();
-    if (['prefs', 'reset', 'sync'].includes(reason) || (reason === 'data' && lastRoute && ['overview', 'partners-admin'].includes(lastRoute.section))) {
+    if (['prefs', 'reset', 'sync', 'auth'].includes(reason) || (reason === 'data' && lastRoute && ['overview', 'partners-admin'].includes(lastRoute.section))) {
       renderCurrentRoute(false);
     }
   });
@@ -654,6 +698,7 @@ if (!state.prefs.forceDemoMode) {
   probeBackend(state.prefs.apiBaseUrl).then(async (res) => {
     renderStatusRibbon();
     if (res.ok) {
+      await verifyStoredSession();
       await syncFromBackend();
     }
   });

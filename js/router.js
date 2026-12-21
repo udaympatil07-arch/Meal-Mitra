@@ -32,6 +32,7 @@ const FEATURE_ROUTE_MAP = {
 
 const VALID_SECTIONS = [
   'welcome',
+  'login',
   'overview',
   'features',
   'prep-menu',
