@@ -4,6 +4,7 @@ import {
   subscribe,
   updatePrefs,
   mutate,
+  syncFromBackend,
   filterBySite,
   getUnreadNotificationsCount,
   getExpiryStatus,
@@ -17,17 +18,17 @@ import { icon } from './components/icons.js';
 import { esc, fmtDateTime, closeModal, badge } from './components/ui.js';
 import { destroyAllCharts } from './components/charts.js';
 
-import { renderCatalogPage, FEATURES } from './pages/catalog.js?v=5';
-import { renderPrepMenuPage } from './pages/prepMenu.js?v=5';
-import { renderWasteInventoryPage } from './pages/wasteInventory.js?v=5';
-import { renderRescueHubPage } from './pages/rescueHub.js?v=5';
-import { renderFoodSafetyPage } from './pages/foodSafety.js?v=5';
-import { renderImpactReportsPage } from './pages/impactReports.js?v=5';
-import { renderPartnersAdminPage } from './pages/partnersAdmin.js?v=5';
-import { renderSettingsPage } from './pages/settings.js?v=5';
-import { renderAboutPage } from './pages/about.js?v=5';
-import { renderWelcomePage } from './pages/welcome.js?v=5';
-import { renderOverviewPage } from './pages/overview.js?v=5';
+import { renderCatalogPage, FEATURES } from './pages/catalog.js?v=6';
+import { renderPrepMenuPage } from './pages/prepMenu.js?v=6';
+import { renderWasteInventoryPage } from './pages/wasteInventory.js?v=6';
+import { renderRescueHubPage } from './pages/rescueHub.js?v=6';
+import { renderFoodSafetyPage } from './pages/foodSafety.js?v=6';
+import { renderImpactReportsPage } from './pages/impactReports.js?v=6';
+import { renderPartnersAdminPage } from './pages/partnersAdmin.js?v=6';
+import { renderSettingsPage } from './pages/settings.js?v=6';
+import { renderAboutPage } from './pages/about.js?v=6';
+import { renderWelcomePage } from './pages/welcome.js?v=6';
+import { renderOverviewPage } from './pages/overview.js?v=6';
 
 const NAV_GROUPS = [
   {
@@ -621,7 +622,7 @@ function wireEvents() {
 
   subscribe((reason) => {
     if (lastRoute?.section === 'welcome') {
-      if (['prefs', 'reset'].includes(reason)) {
+      if (['prefs', 'reset', 'sync'].includes(reason)) {
         renderWelcomePage(welcomeEl);
       }
       return;
@@ -631,7 +632,7 @@ function wireEvents() {
     renderProfileControl();
     renderStatusRibbon();
     updateLangControl();
-    if (['prefs', 'reset'].includes(reason) || (reason === 'data' && lastRoute && ['overview', 'partners-admin'].includes(lastRoute.section))) {
+    if (['prefs', 'reset', 'sync'].includes(reason) || (reason === 'data' && lastRoute && ['overview', 'partners-admin'].includes(lastRoute.section))) {
       renderCurrentRoute(false);
     }
   });
@@ -648,9 +649,12 @@ function wireEvents() {
 wireEvents();
 renderCurrentRoute(false);
 
-// Only probe backend automatically if user explicitly opted out of forced demo mode
+// Probe backend automatically unless user explicitly opted into forced demo mode
 if (!state.prefs.forceDemoMode) {
-  probeBackend(state.prefs.apiBaseUrl).then(() => {
+  probeBackend(state.prefs.apiBaseUrl).then(async (res) => {
     renderStatusRibbon();
+    if (res.ok) {
+      await syncFromBackend();
+    }
   });
 }

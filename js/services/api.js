@@ -114,6 +114,12 @@ export const API_ENDPOINTS = {
   incidents: '/api/incidents',
   pathways: '/api/pathways',
   impactLedger: '/api/impact-ledger',
+  menuFlags: '/api/menu-flags',
+  scenarios: '/api/scenarios',
+  metrics: '/api/metrics',
+  notifications: '/api/notifications',
+  preferences: '/api/preferences',
+  demoReset: '/api/demo/reset',
 };
 
 export async function probeBackend(customUrl) {
@@ -123,13 +129,63 @@ export async function probeBackend(customUrl) {
   try {
     const data = await request(API_ENDPOINTS.health, { timeoutMs: 3500 });
     connectionStatus = 'live';
-    lastCheckMessage = `Connected to ${apiBaseUrl}${data?.version ? ` (v${data.version})` : ''}.`;
+    lastCheckMessage = `Connected to ${apiBaseUrl}${data?.version ? ` (v${data.version})` : ''} · store=${data?.data_store || 'memory'}.`;
     return { ok: true, data, message: lastCheckMessage };
   } catch (err) {
     connectionStatus = 'error';
     lastCheckMessage = err.message || 'Unable to reach FastAPI backend.';
     return { ok: false, error: err, message: lastCheckMessage };
   }
+}
+
+export async function listCollection(slug, siteId = null) {
+  const qs = siteId && siteId !== 'all' ? `?siteId=${encodeURIComponent(siteId)}` : '';
+  const data = await request(`/api/${slug}${qs}`);
+  return Array.isArray(data?.items) ? data.items : [];
+}
+
+export async function createCollectionItem(slug, payload) {
+  const data = await request(`/api/${slug}`, { method: 'POST', body: payload });
+  return data?.item || payload;
+}
+
+export async function updateCollectionItem(slug, id, payload, method = 'PUT') {
+  const data = await request(`/api/${slug}/${encodeURIComponent(id)}`, { method, body: payload });
+  return data?.item || payload;
+}
+
+export async function deleteCollectionItem(slug, id) {
+  return await request(`/api/${slug}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export async function fetchAllCollections() {
+  const slugs = [
+    ['sites', 'sites'],
+    ['wasteLogs', 'waste-logs'],
+    ['inventory', 'inventory'],
+    ['experiments', 'experiments'],
+    ['purchasePlans', 'purchase-plans'],
+    ['events', 'events'],
+    ['batches', 'batches'],
+    ['rescueTasks', 'rescue-requests'],
+    ['exchanges', 'exchanges'],
+    ['partners', 'partners'],
+    ['volunteers', 'volunteers'],
+    ['incidents', 'incidents'],
+    ['pathwayRecords', 'pathways'],
+    ['impactLedger', 'impact-ledger'],
+    ['menuFlags', 'menu-flags'],
+  ];
+  const entries = await Promise.all(
+    slugs.map(async ([key, slug]) => {
+      const items = await listCollection(slug);
+      return [key, items];
+    })
+  );
+  const notificationsRes = await request(API_ENDPOINTS.notifications).catch(() => ({ items: [] }));
+  const result = Object.fromEntries(entries);
+  result.notifications = Array.isArray(notificationsRes?.items) ? notificationsRes.items : [];
+  return result;
 }
 
 /**
@@ -162,7 +218,7 @@ export async function fetchBatchQrImage(batchId) {
 
 /**
  * Requests a preparation forecast from FastAPI when connected.
- * Falls back cleanly with source='unavailable' so the UI labels illustrative demo math.
+ * Falls back cleanly with live:false so the UI labels illustrative demo math.
  */
 export async function requestPrepPrediction(payload) {
   if (connectionStatus !== 'live') {
@@ -176,10 +232,63 @@ export async function requestPrepPrediction(payload) {
   }
 }
 
+export async function fetchWasteInsights(siteId = null) {
+  if (connectionStatus !== 'live') {
+    return { live: false, reason: 'Demo mode active' };
+  }
+  try {
+    const qs = siteId && siteId !== 'all' ? `?siteId=${encodeURIComponent(siteId)}` : '';
+    const data = await request(`${API_ENDPOINTS.wasteInsights}${qs}`);
+    return { live: true, data };
+  } catch (err) {
+    return { live: false, reason: err.message };
+  }
+}
+
+export async function requestRescueMatches(payload) {
+  if (connectionStatus !== 'live') {
+    return { live: false, reason: 'Demo mode active' };
+  }
+  try {
+    const data = await request(API_ENDPOINTS.matches, { method: 'POST', body: payload });
+    return { live: true, data };
+  } catch (err) {
+    return { live: false, reason: err.message };
+  }
+}
+
+export async function requestScenarios(payload) {
+  if (connectionStatus !== 'live') {
+    return { live: false, reason: 'Demo mode active' };
+  }
+  try {
+    const data = await request(API_ENDPOINTS.scenarios, { method: 'POST', body: payload });
+    return { live: true, data };
+  } catch (err) {
+    return { live: false, reason: err.message };
+  }
+}
+
+export async function resetBackendDemoData() {
+  if (connectionStatus !== 'live') {
+    return { live: false };
+  }
+  return await request(API_ENDPOINTS.demoReset, { method: 'POST' });
+}
+
 export const apiClient = {
   request,
   probeBackend,
+  listCollection,
+  createCollectionItem,
+  updateCollectionItem,
+  deleteCollectionItem,
+  fetchAllCollections,
   fetchBatchQrImage,
   requestPrepPrediction,
+  fetchWasteInsights,
+  requestRescueMatches,
+  requestScenarios,
+  resetBackendDemoData,
   endpoints: API_ENDPOINTS,
 };

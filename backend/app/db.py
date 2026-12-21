@@ -1,22 +1,27 @@
 """Data layer abstraction.
 
-Default: in-memory store seeded with clearly labelled sample records, so the
-API runs tonight with no external credentials. When
-FIRESTORE_CREDENTIALS_JSON points to a Firebase service-account JSON, the same
-interface is backed by Cloud Firestore (PPT slide 7). No secrets are ever sent
+Default: JSON-persisted local store seeded with clearly labelled sample records,
+so the API runs with no external credentials and preserves changes across
+restarts. When FIRESTORE_CREDENTIALS_JSON points to a Firebase service-account
+JSON, the same interface is backed by Cloud Firestore. No secrets are ever sent
 to the browser.
 """
 
 from __future__ import annotations
 
+import json
 import os
+import threading
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from .config import get_settings
 
 SETTINGS = get_settings()
+
+DEFAULT_STORE_PATH = Path(__file__).resolve().parents[1] / "data" / "store.json"
 
 # API collection slug -> (id prefix used on auto-created records)
 COLLECTION_PREFIXES: dict[str, str] = {
@@ -33,6 +38,7 @@ COLLECTION_PREFIXES: dict[str, str] = {
     "incidents": "inc",
     "pathways": "pw",
     "impact-ledger": "led",
+    "menu-flags": "mflag",
     "sites": "site",
 }
 
@@ -41,8 +47,13 @@ def _iso_days(n: int) -> str:
     return (date.today() - timedelta(days=n)).isoformat()
 
 
+def _iso_dt(hours_offset: int = 0) -> str:
+    dt = datetime.now() + timedelta(hours=hours_offset)
+    return dt.strftime("%Y-%m-%dT%H:%M")
+
+
 def seed_data() -> dict[str, list[dict[str, Any]]]:
-    """Small, clearly labelled sample dataset for local/demo mode."""
+    """Clearly labelled sample dataset for local/demo mode."""
     return {
         "sites": [
             {"id": "site-kor", "name": "Koramangala Community Kitchen", "area": "Koramangala, Bengaluru", "type": "Community Kitchen", "dailyMealsAvg": 240},
@@ -64,13 +75,15 @@ def seed_data() -> dict[str, list[dict[str, Any]]]:
             {"id": "log-12", "siteId": "site-jay", "date": _iso_days(1), "dish": "Dal Curry", "category": "Curry & Dal", "quantity": 5.7, "unit": "kg", "reason": "Over-preparation", "prepared": 285, "mealsServed": 246, "notes": "Sample seed record."},
         ],
         "inventory": [
-            {"id": "inv-1", "siteId": "site-kor", "item": "Paneer (Fresh Block)", "category": "Dairy & Chilled", "quantity": 4.5, "unit": "kg", "expiryDate": _iso_days(-1), "storageNotes": "Chiller rack B (sample)."},
-            {"id": "inv-2", "siteId": "site-kor", "item": "Whole Wheat Bread Loaves", "category": "Bakery & Bread", "quantity": 14, "unit": "packets", "expiryDate": _iso_days(0), "storageNotes": "Dry pantry shelf 2 (sample)."},
-            {"id": "inv-3", "siteId": "site-ind", "item": "Curd / Plain Yogurt", "category": "Dairy & Chilled", "quantity": 8, "unit": "litres", "expiryDate": _iso_days(1), "storageNotes": "Chiller (sample)."},
+            {"id": "inv-1", "siteId": "site-kor", "item": "Paneer (Fresh Block)", "category": "Dairy & Chilled", "quantity": 4.5, "unit": "kg", "expiryDate": _iso_days(1), "storageNotes": "Chiller rack B · seal opened 2 days ago (sample)."},
+            {"id": "inv-2", "siteId": "site-kor", "item": "Whole Wheat Bread Loaves", "category": "Bakery & Bread", "quantity": 14, "unit": "packets", "expiryDate": _iso_days(0), "storageNotes": "Dry pantry shelf 2 · keep covered (sample)."},
+            {"id": "inv-3", "siteId": "site-ind", "item": "Curd / Plain Yogurt", "category": "Dairy & Chilled", "quantity": 8, "unit": "litres", "expiryDate": _iso_days(-1), "storageNotes": "Cold room 4°C target (sample — verify thermometer)."},
+            {"id": "inv-4", "siteId": "site-jay", "item": "Tomatoes (Local Crate)", "category": "Vegetables & Produce", "quantity": 18, "unit": "kg", "expiryDate": _iso_days(-2), "storageNotes": "Ventilated crate · sort soft tomatoes first (sample)."},
+            {"id": "inv-5", "siteId": "site-jay", "item": "Sona Masoori Rice", "category": "Dry Staples", "quantity": 65, "unit": "kg", "expiryDate": _iso_days(-45), "storageNotes": "Airtight food-grade drum (sample)."},
         ],
         "partners": [
             {"id": "prt-1", "name": "Annapoorna Food Bank", "contact": "contact@example.org", "area": "Koramangala, Bengaluru", "hours": "10:00–18:00", "capacityKg": 120, "categories": ["Cooked Rice & Grains", "Curry & Dal", "Packed Meals"], "reviewStatus": "Profile reviewed", "notes": "Sample profile; review status is not a food-safety certification."},
-            {"id": "prt-2", "name": "Indiranagar Community Care", "contact": "care@example.org", "area": "Indiranagar, Bengaluru", "hours": "09:00–17:00", "capacityKg": 70, "categories": ["Packed Meals", "Bakery & Bread", "Fruits"], "reviewStatus": "Review pending", "notes": "Sample profile."},
+            {"id": "prt-2", "name": "Indiranagar Community Care", "contact": "care@example.org", "area": "Indiranagar, Bengaluru", "hours": "09:00–17:00", "capacityKg": 70, "categories": ["Packed Meals", "Bakery & Bread", "Beverages & Fruits"], "reviewStatus": "Review pending", "notes": "Sample profile."},
             {"id": "prt-3", "name": "Jayanagar Night Shelter Kitchen", "contact": "shelter@example.org", "area": "Jayanagar, Bengaluru", "hours": "18:00–22:00", "capacityKg": 90, "categories": ["Cooked Rice & Grains", "Curry & Dal", "Vegetables & Produce"], "reviewStatus": "Profile entered", "notes": "Sample profile."},
         ],
         "volunteers": [
@@ -78,61 +91,121 @@ def seed_data() -> dict[str, list[dict[str, Any]]]:
             {"id": "vol-2", "name": "Sample Driver B", "phone": "+91-00000-00002", "area": "Central Bengaluru", "vehicle": "Mini van", "capacityKg": 80, "availability": "Flexible", "status": "Available"},
         ],
         "batches": [
-            {"id": "batch-demo-1", "siteId": "site-kor", "dish": "Cooked Rice & Curds", "category": "Packed Meals", "quantity": 18, "unit": "portions", "preparedAt": _iso_days(0), "storageDetails": "Hot-pack, insulated carrier (sample).", "handoverStatus": "Posted", "allergens": ["Dairy"], "checklist": {"cleanContainers": True, "coveredSealed": True, "timeRecorded": True, "allergensNoted": True, "visualCheckByHuman": True}, "notes": "Sample batch; QR is traceability, not a safety proof."},
-            {"id": "batch-demo-2", "siteId": "site-ind", "dish": "Vegetable Pulao", "category": "Packed Meals", "quantity": 12, "unit": "portions", "preparedAt": _iso_days(0), "storageDetails": "Chilled after service (sample).", "handoverStatus": "Draft", "allergens": [], "checklist": {"cleanContainers": False, "coveredSealed": True, "timeRecorded": True, "allergensNoted": True, "visualCheckByHuman": False}, "notes": "Missing checks -> flagged for human review (sample)."},
+            {"id": "batch-demo-1", "siteId": "site-kor", "dish": "Cooked Rice & Curds", "category": "Packed Meals", "quantity": 18, "unit": "portions", "preparedAt": _iso_dt(-1), "storageDetails": "Hot-pack, insulated carrier (sample).", "handoverStatus": "Posted", "allergens": "Dairy", "checklist": {"cleanContainers": True, "coveredSealed": True, "timeRecorded": True, "allergensNoted": True, "visualCheckByHuman": True}, "notes": "Sample batch; QR is traceability, not a safety proof."},
+            {"id": "batch-demo-2", "siteId": "site-ind", "dish": "Vegetable Pulao", "category": "Packed Meals", "quantity": 12, "unit": "portions", "preparedAt": _iso_dt(-5), "storageDetails": "Chilled after service (sample).", "handoverStatus": "Needs Human Review", "allergens": "", "checklist": {"cleanContainers": False, "coveredSealed": True, "timeRecorded": True, "allergensNoted": True, "visualCheckByHuman": False}, "notes": "Missing checks -> flagged for human review (sample)."},
         ],
         "rescue-requests": [
-            {"id": "rescue-1", "siteId": "site-kor", "batchId": "batch-demo-1", "title": "Surplus packed lunches — Koramangala", "category": "Packed Meals", "quantity": 18, "unit": "portions", "status": "Match Proposed", "priority": "normal", "isEmergency": False, "partnerId": "prt-1", "volunteerId": "vol-1", "pickupWindow": "Today 16:00–18:00", "notes": "Sample record; human confirmation required.", "humanConfirmedBy": None},
+            {"id": "rescue-1", "siteId": "site-kor", "batchId": "batch-demo-1", "title": "Surplus packed lunches — Koramangala", "category": "Packed Meals", "quantity": 18, "unit": "portions", "status": "Match Proposed", "priority": "Normal", "isEmergency": False, "partnerId": "prt-1", "volunteerId": "vol-1", "pickupWindow": "Today 16:00–18:00", "notes": "Sample record; human confirmation required.", "humanConfirmedBy": ""},
+            {"id": "rescue-2", "siteId": "site-ind", "batchId": "batch-demo-2", "title": "Unserved Vegetable Pulao trays", "category": "Cooked Rice & Grains", "quantity": 12, "unit": "kg", "status": "Needs Human Review", "priority": "Urgent", "isEmergency": True, "partnerId": "", "volunteerId": "", "pickupWindow": "Today before 20:00", "notes": "Sample urgent request awaiting human review.", "humanConfirmedBy": ""},
         ],
         "events": [
-            {"id": "evt-1", "siteId": "site-kor", "name": "College Fest Day 1", "date": _iso_days(3), "expectedAttendance": 400, "menuNotes": "Rice, dal, vegetables (sample).", "pickupPlan": "Reserve NGO pickup after 15:00 if surplus (sample).", "status": "Planned"},
+            {"id": "evt-1", "siteId": "site-kor", "name": "College Fest Day 1", "date": _iso_days(-3), "expectedAttendance": 400, "menuNotes": "Rice, dal, vegetables (sample).", "pickupPlan": "Reserve NGO pickup after 15:00 if surplus (sample).", "status": "Planned"},
         ],
         "impact-ledger": [
             {"id": "led-1", "siteId": "site-kor", "date": _iso_days(1), "category": "measured", "quantity": 6.2, "unit": "kg", "source": "waste-logs/log-1", "notes": "Sample; categories kept separate and never merged."},
             {"id": "led-2", "siteId": "site-kor", "date": _iso_days(1), "category": "donated", "quantity": 5.0, "unit": "kg", "source": "rescue-1", "notes": "Sample; needs recipient confirmation before 'collected'."},
         ],
-        "experiments": [],
-        "purchase-plans": [],
-        "exchanges": [],
-        "incidents": [],
-        "pathways": [],
+        "experiments": [
+            {"id": "exp-1", "siteId": "site-kor", "title": "Split-batch late rice cooking trial", "dish": "Cooked Rice", "baselineStart": _iso_days(14), "baselineEnd": _iso_days(8), "baselineMealsServed": 620, "baselineWasteKg": 24.5, "postStart": _iso_days(7), "postEnd": _iso_days(1), "postMealsServed": 635, "postWasteKg": 16.2, "notes": "Sample experiment; check attendance variance before attributing change."},
+        ],
+        "purchase-plans": [
+            {"id": "plan-1", "siteId": "site-kor", "ingredient": "Sona Masoori Rice", "unit": "kg", "currentStock": 42, "forecastNeed": 95, "safetyBuffer": 10, "proposedPurchase": 63, "notes": "Sample calculation — verify pantry drum before ordering."},
+        ],
+        "exchanges": [
+            {"id": "ex-1", "siteId": "site-ind", "item": "Whole Wheat Flour", "category": "Dry Staples", "quantity": 15, "unit": "kg", "availableUntil": _iso_days(-2), "storage": "Sealed food-grade sack", "qualityNotes": "Unopened surplus ahead of weekend break (sample).", "status": "Available (Human check required)"},
+        ],
+        "incidents": [
+            {"id": "inc-1", "siteId": "site-ind", "batchId": "batch-demo-2", "title": "Container visual check pending", "severity": "Medium", "status": "Under Human Review", "reportedBy": "Kitchen Coordinator (sample)", "date": _iso_days(0), "details": "Sample incident: verify container seal before approving rescue."},
+        ],
+        "pathways": [
+            {"id": "pw-1", "siteId": "site-kor", "date": _iso_days(1), "item": "Vegetable peels & trimmings", "quantity": 4.2, "unit": "kg", "pathway": "composting", "authorisationChecked": True, "notes": "Sample record: on-site aerobic bin."},
+        ],
+        "menu-flags": [
+            {"id": "mflag-1", "dish": "Cooked Rice", "flagged": True, "notes": "Recurring over-preparation noted across sites (sample)."},
+        ],
+        "preferences": [
+            {"id": "default", "lang": "en", "lowBandwidth": False},
+        ],
     }
 
 
 class MemoryStore:
     mode = "memory"
 
-    def __init__(self) -> None:
-        self._data: dict[str, list[dict[str, Any]]] = seed_data()
+    def __init__(self, persist_path: Path | None = DEFAULT_STORE_PATH) -> None:
+        self._lock = threading.Lock()
+        self._persist_path = persist_path
+        self._data: dict[str, list[dict[str, Any]]] = self._load_or_seed()
+
+    def _load_or_seed(self) -> dict[str, list[dict[str, Any]]]:
+        base = seed_data()
+        if self._persist_path and self._persist_path.exists():
+            try:
+                loaded = json.loads(self._persist_path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    for key, default_rows in base.items():
+                        loaded.setdefault(key, default_rows)
+                    return loaded
+            except Exception as exc:
+                print(f"[db] Failed to read {self._persist_path} ({exc}); re-seeding.")
+        self._save_unlocked(base)
+        return base
+
+    def _save_unlocked(self, data: dict[str, list[dict[str, Any]]] | None = None) -> None:
+        if not self._persist_path:
+            return
+        try:
+            self._persist_path.parent.mkdir(parents=True, exist_ok=True)
+            payload = data if data is not None else self._data
+            self._persist_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        except Exception as exc:
+            print(f"[db] Could not persist store to {self._persist_path}: {exc}")
+
+    def reset(self) -> dict[str, list[dict[str, Any]]]:
+        with self._lock:
+            self._data = seed_data()
+            self._save_unlocked()
+            return self._data
 
     def list(self, slug: str, site_id: str | None = None) -> list[dict[str, Any]]:
-        rows = self._data.setdefault(slug, [])
+        with self._lock:
+            rows = list(self._data.setdefault(slug, []))
         if site_id and site_id != "all":
             rows = [r for r in rows if r.get("siteId") == site_id]
         return rows
 
     def get(self, slug: str, item_id: str) -> dict[str, Any] | None:
-        return next((r for r in self._data.setdefault(slug, []) if r.get("id") == item_id), None)
+        with self._lock:
+            return next((dict(r) for r in self._data.setdefault(slug, []) if r.get("id") == item_id), None)
 
     def add(self, slug: str, record: dict[str, Any]) -> dict[str, Any]:
-        record = dict(record)
-        prefix = COLLECTION_PREFIXES.get(slug, "rec")
-        record.setdefault("id", f"{prefix}-{uuid.uuid4().hex[:8]}")
-        self._data.setdefault(slug, []).append(record)
-        return record
+        with self._lock:
+            record = dict(record)
+            prefix = COLLECTION_PREFIXES.get(slug, "rec")
+            record.setdefault("id", f"{prefix}-{uuid.uuid4().hex[:8]}")
+            self._data.setdefault(slug, []).insert(0, record)
+            self._save_unlocked()
+            return dict(record)
 
     def update(self, slug: str, item_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
-        row = self.get(slug, item_id)
-        if row is None:
-            return None
-        row.update({k: v for k, v in patch.items() if k != "id"})
-        return row
+        with self._lock:
+            rows = self._data.setdefault(slug, [])
+            row = next((r for r in rows if r.get("id") == item_id), None)
+            if row is None:
+                return None
+            row.update({k: v for k, v in patch.items() if k != "id"})
+            self._save_unlocked()
+            return dict(row)
 
     def delete(self, slug: str, item_id: str) -> bool:
-        rows = self._data.setdefault(slug, [])
-        before = len(rows)
-        self._data[slug] = [r for r in rows if r.get("id") != item_id]
-        return len(self._data[slug]) != before
+        with self._lock:
+            rows = self._data.setdefault(slug, [])
+            before = len(rows)
+            self._data[slug] = [r for r in rows if r.get("id") != item_id]
+            changed = len(self._data[slug]) != before
+            if changed:
+                self._save_unlocked()
+            return changed
 
 
 class FirestoreStore:
@@ -197,8 +270,7 @@ def get_store():
         try:
             _store = FirestoreStore(cred_path)
         except Exception as exc:  # pragma: no cover - fallback keeps demo runnable
-            print(f"[db] Firestore unavailable ({exc}); falling back to in-memory store.")
-            _store = MemoryStore()
-    else:
+            print(f"[db] Firestore unavailable ({exc}); falling back to local JSON-backed store.")
+    if _store is None:
         _store = MemoryStore()
     return _store

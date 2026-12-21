@@ -11,8 +11,14 @@ export const CONFIG = {
   projectType: 'Community Project',
   version: '1.0.0',
 
-  // Change this or override in Settings when FastAPI is running.
-  defaultApiBaseUrl: 'http://localhost:8000',
+  // Auto-use same origin when served by FastAPI; fallback to :8000 for static dev servers.
+  defaultApiBaseUrl:
+    typeof window !== 'undefined' &&
+    window.location &&
+    window.location.protocol.startsWith('http') &&
+    !['5173', '5500', '3000'].includes(window.location.port)
+      ? window.location.origin
+      : 'http://localhost:8000',
   apiTimeoutMs: 6000,
   storageKey: 'meal_mitra_demo_state_v1',
   prefsKey: 'meal_mitra_prefs_v1',

@@ -1,12 +1,13 @@
 import {
   state,
-  mutate,
+  saveEntity,
+  deleteEntity,
   filterBySite,
   computeWasteDetectiveInsights,
   getSiteName,
   pushNotification,
 } from '../state.js';
-import { requestPrepPrediction } from '../services/api.js';
+import { requestPrepPrediction, fetchWasteInsights } from '../services/api.js';
 import { relDate, uid } from '../services/storage.js';
 import {
   esc,
@@ -158,6 +159,31 @@ function renderDetectiveTab(body) {
     unit: 'units',
     ariaLabel: 'Waste by reason chart',
   });
+
+  if (state.isLive) {
+    fetchWasteInsights(state.siteId).then((res) => {
+      if (!body.isConnected || !res.live || !res.data) return;
+      const box = body.querySelector('.card-body');
+      if (!box) return;
+      const serverInsights = Array.isArray(res.data.insights) ? res.data.insights : [];
+      const gemNote = res.data.geminiAdvisory;
+      if (serverInsights.length || gemNote) {
+        const extra = document.createElement('div');
+        extra.className = 'insight-item';
+        extra.style.marginTop = '12px';
+        extra.innerHTML = `
+          <div class="row-wrap" style="margin-bottom:4px;">
+            <strong>Backend Detective Summary (${esc(res.data.mode || 'rule-based')})</strong>
+            <span class="spacer"></span>
+            ${badge('Live FastAPI', 'ok', 'checkCircle')}
+          </div>
+          ${serverInsights.map((s) => `<p style="font-size:0.82rem;color:var(--ink-700);margin-bottom:4px;">• ${esc(s)}</p>`).join('')}
+          ${gemNote ? `<p style="font-size:0.82rem;color:var(--ink-600);margin-top:6px;"><strong>Gemini advisory note:</strong> ${esc(gemNote)}</p>` : ''}
+        `;
+        box.appendChild(extra);
+      }
+    });
+  }
 }
 
 /* ---------- #2 Predictive Food Preparation Optimiser ---------- */
@@ -420,9 +446,7 @@ function renderExperimentTab(body) {
         danger: true,
       });
       if (!ok) return;
-      mutate((d) => {
-        d.experiments = d.experiments.filter((e) => e.id !== btn.dataset.expDel);
-      });
+      await deleteEntity('experiments', btn.dataset.expDel);
       toast('Experiment deleted.', 'ok');
       renderExperimentTab(body);
     });
@@ -517,7 +541,7 @@ function openExperimentModal(existing, onDone) {
     onMount(modalBody, close) {
       modalBody.querySelector('[data-close]').addEventListener('click', close);
       const f = modalBody.querySelector('#exp-modal-form');
-      f.addEventListener('submit', (e) => {
+      f.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!validateForm(f)) return;
         const fd = new FormData(f);
@@ -536,14 +560,7 @@ function openExperimentModal(existing, onDone) {
           postWasteKg: Number(fd.get('postWasteKg')),
           notes: fd.get('notes').trim(),
         };
-        mutate((d) => {
-          if (isEdit) {
-            const idx = d.experiments.findIndex((x) => x.id === existing.id);
-            if (idx >= 0) d.experiments[idx] = payload;
-          } else {
-            d.experiments.unshift(payload);
-          }
-        });
+        await saveEntity('experiments', payload, isEdit);
         toast(isEdit ? 'Experiment updated.' : 'Experiment saved.', 'ok');
         close();
         onDone();
@@ -754,9 +771,7 @@ function renderPurchaseTab(body) {
         danger: true,
       });
       if (!ok) return;
-      mutate((d) => {
-        d.purchasePlans = d.purchasePlans.filter((x) => x.id !== btn.dataset.purDel);
-      });
+      await deleteEntity('purchasePlans', btn.dataset.purDel);
       toast('Purchase plan removed.', 'ok');
       renderPurchaseTab(body);
     });
@@ -845,7 +860,7 @@ function openPurchaseModal(existing, onDone) {
       };
       [stock, need, buf].forEach((el) => el.addEventListener('input', updateHint));
 
-      f.addEventListener('submit', (e) => {
+      f.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!validateForm(f)) return;
         const fd = new FormData(f);
@@ -860,14 +875,7 @@ function openPurchaseModal(existing, onDone) {
           proposedPurchase: Number(fd.get('proposedPurchase')),
           notes: fd.get('notes').trim(),
         };
-        mutate((d) => {
-          if (isEdit) {
-            const idx = d.purchasePlans.findIndex((x) => x.id === existing.id);
-            if (idx >= 0) d.purchasePlans[idx] = payload;
-          } else {
-            d.purchasePlans.unshift(payload);
-          }
-        });
+        await saveEntity('purchasePlans', payload, isEdit);
         toast('Purchase plan saved.', 'ok');
         close();
         onDone();
@@ -965,16 +973,19 @@ function renderMenuInsightsTab(body) {
         `,
         onMount(modalBody, close) {
           modalBody.querySelector('[data-close]').addEventListener('click', close);
-          modalBody.querySelector('#menu-flag-form').addEventListener('submit', (e) => {
+          modalBody.querySelector('#menu-flag-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
             const flagged = fd.get('flagged') === 'on';
             const notes = fd.get('notes').trim();
-            mutate((d) => {
-              const idx = d.menuFlags.findIndex((m) => m.dish === dish);
-              if (idx >= 0) d.menuFlags[idx] = { dish, flagged, notes };
-              else d.menuFlags.push({ dish, flagged, notes });
-            });
+            const prev = state.data.menuFlags.find((m) => m.dish === dish);
+            const payload = {
+              id: prev?.id || uid('mflag'),
+              dish,
+              flagged,
+              notes,
+            };
+            await saveEntity('menuFlags', payload, Boolean(prev?.id));
             toast('Menu investigation note saved.', 'ok');
             close();
             renderMenuInsightsTab(body);
@@ -993,7 +1004,7 @@ function renderEventsTab(body) {
     <div class="stack">
       <div class="row-wrap">
         <h2 style="font-size:1.25rem;">Event Pre-Planning</h2>
-        ${sourceTag(false, 'Local demo CRUD')}
+        ${sourceTag(state.isLive, state.isLive ? 'Live FastAPI CRUD' : 'Local demo CRUD')}
         <span class="spacer"></span>
         <button type="button" id="evt-add-btn" class="btn btn-primary btn-sm">${icon('plus', 14)} Plan Event</button>
       </div>
@@ -1049,9 +1060,7 @@ function renderEventsTab(body) {
         danger: true,
       });
       if (!ok) return;
-      mutate((d) => {
-        d.events = d.events.filter((e) => e.id !== btn.dataset.evtDel);
-      });
+      await deleteEntity('events', btn.dataset.evtDel);
       toast('Event deleted.', 'ok');
       renderEventsTab(body);
     });
@@ -1063,31 +1072,29 @@ function renderEventsTab(body) {
       const ok = await confirmDialog({
         title: 'Create Rescue Request from Event?',
         message: `Draft a rescue request linked to "${ev.name}" on the Rescue Task Board? It will start as "Needs Human Review".`,
-        confirmLabel: 'Create Request (Demo)',
-        note: 'Simulated local demo action — no NGO or volunteer is notified automatically.',
+        confirmLabel: 'Create Request',
+        note: 'Places request in "Needs Human Review" for human confirmation.',
       });
       if (!ok) return;
-      mutate((d) => {
-        d.rescueTasks.unshift({
-          id: uid('rsc'),
-          siteId: ev.siteId,
-          batchId: '',
-          title: `Event Surplus Plan: ${ev.name}`,
-          category: 'Packed Meals',
-          quantity: Math.max(5, Math.round(ev.expectedAttendance * 0.08)),
-          unit: 'kg',
-          status: 'Needs Human Review',
-          priority: 'Normal',
-          isEmergency: false,
-          partnerId: '',
-          volunteerId: '',
-          pickupWindow: `${ev.date} (TBD — confirm post-event)`,
-          notes: `Created from Event Pre-Planning. Pickup plan: ${ev.pickupPlan}`,
-          createdAt: new Date().toISOString(),
-          humanConfirmedBy: '',
-        });
-        ev.status = 'Rescue Requested';
-      });
+      await saveEntity('rescueTasks', {
+        id: uid('rsc'),
+        siteId: ev.siteId,
+        batchId: '',
+        title: `Event Surplus Plan: ${ev.name}`,
+        category: 'Packed Meals',
+        quantity: Math.max(5, Math.round(ev.expectedAttendance * 0.08)),
+        unit: 'kg',
+        status: 'Needs Human Review',
+        priority: 'Normal',
+        isEmergency: false,
+        partnerId: '',
+        volunteerId: '',
+        pickupWindow: `${ev.date} (TBD — confirm post-event)`,
+        notes: `Created from Event Pre-Planning. Pickup plan: ${ev.pickupPlan}`,
+        createdAt: new Date().toISOString(),
+        humanConfirmedBy: '',
+      }, false);
+      await saveEntity('events', { ...ev, status: 'Rescue Requested' }, true);
       pushNotification({
         siteId: ev.siteId,
         severity: 'amber',
@@ -1156,7 +1163,7 @@ function openEventModal(existing, onDone) {
     onMount(modalBody, close) {
       modalBody.querySelector('[data-close]').addEventListener('click', close);
       const f = modalBody.querySelector('#evt-form');
-      f.addEventListener('submit', (e) => {
+      f.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!validateForm(f)) return;
         const fd = new FormData(f);
@@ -1170,14 +1177,7 @@ function openEventModal(existing, onDone) {
           pickupPlan: fd.get('pickupPlan').trim(),
           status: rec.status || 'Planned',
         };
-        mutate((d) => {
-          if (isEdit) {
-            const idx = d.events.findIndex((x) => x.id === existing.id);
-            if (idx >= 0) d.events[idx] = payload;
-          } else {
-            d.events.unshift(payload);
-          }
-        });
+        await saveEntity('events', payload, isEdit);
         toast('Event plan saved.', 'ok');
         close();
         onDone();

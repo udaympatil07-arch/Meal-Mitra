@@ -1,6 +1,7 @@
 import {
   state,
-  mutate,
+  saveEntity,
+  deleteEntity,
   filterBySite,
   getExpiryStatus,
   getSiteName,
@@ -208,9 +209,7 @@ function renderInventoryTab(body) {
           danger: true,
         });
         if (!ok) return;
-        mutate((d) => {
-          d.inventory = d.inventory.filter((x) => x.id !== rec.id);
-        });
+        await deleteEntity('inventory', rec.id);
         toast('Inventory item removed.', 'ok');
         draw();
       });
@@ -305,7 +304,7 @@ function openInventoryModal(existing, onDone) {
     onMount(modalBody, close) {
       modalBody.querySelector('[data-close]').addEventListener('click', close);
       const f = modalBody.querySelector('#inv-form');
-      f.addEventListener('submit', (e) => {
+      f.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!validateForm(f)) return;
         const fd = new FormData(f);
@@ -319,14 +318,7 @@ function openInventoryModal(existing, onDone) {
           expiryDate: fd.get('expiryDate'),
           storageNotes: fd.get('storageNotes').trim(),
         };
-        mutate((d) => {
-          if (isEdit) {
-            const idx = d.inventory.findIndex((x) => x.id === existing.id);
-            if (idx >= 0) d.inventory[idx] = payload;
-          } else {
-            d.inventory.unshift(payload);
-          }
-        });
+        await saveEntity('inventory', payload, isEdit);
         const st = getExpiryStatus(payload.expiryDate);
         if (st.code === 'expired' || st.code === 'today') {
           pushNotification({
@@ -525,38 +517,34 @@ function renderWasteLogTab(body) {
           danger: true,
         });
         if (!ok) return;
-        mutate((d) => {
-          d.wasteLogs = d.wasteLogs.filter((x) => x.id !== btn.dataset.wlDel);
-        });
+        await deleteEntity('wasteLogs', btn.dataset.wlDel);
         toast('Waste log deleted.', 'ok');
         draw();
       });
     });
   }
 
-  quickForm.addEventListener('submit', (e) => {
+  quickForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!validateForm(quickForm)) return;
     const fd = new FormData(quickForm);
-    mutate((d) => {
-      d.wasteLogs.unshift({
-        id: uid('wl'),
-        siteId: fd.get('siteId'),
-        date: fd.get('date'),
-        dish: fd.get('dish').trim(),
-        category: fd.get('category'),
-        quantity: Number(fd.get('quantity')),
-        unit: fd.get('unit'),
-        reason: fd.get('reason'),
-        prepared: Number(fd.get('prepared') || 0),
-        mealsServed: Number(fd.get('mealsServed') || 0),
-        notes: fd.get('notes').trim(),
-      });
-    });
+    const res = await saveEntity('wasteLogs', {
+      id: uid('wl'),
+      siteId: fd.get('siteId'),
+      date: fd.get('date'),
+      dish: fd.get('dish').trim(),
+      category: fd.get('category'),
+      quantity: Number(fd.get('quantity')),
+      unit: fd.get('unit'),
+      reason: fd.get('reason'),
+      prepared: Number(fd.get('prepared') || 0),
+      mealsServed: Number(fd.get('mealsServed') || 0),
+      notes: fd.get('notes').trim(),
+    }, false);
     quickForm.reset();
     quickForm.querySelector('#wl-date').value = relDate(0);
     quickForm.querySelector('#wl-site').value = defaultSite;
-    toast('Waste log saved to local demo storage.', 'ok');
+    toast(res.live ? 'Waste log saved to FastAPI backend.' : 'Waste log saved to local demo storage.', 'ok');
     draw();
   });
 
@@ -635,21 +623,20 @@ function openWasteEditModal(rec, onDone) {
     onMount(modalBody, close) {
       modalBody.querySelector('[data-close]').addEventListener('click', close);
       const f = modalBody.querySelector('#wl-edit-form');
-      f.addEventListener('submit', (e) => {
+      f.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!validateForm(f)) return;
         const fd = new FormData(f);
-        mutate((d) => {
-          const item = d.wasteLogs.find((x) => x.id === rec.id);
-          if (!item) return;
-          item.dish = fd.get('dish').trim();
-          item.category = fd.get('category');
-          item.quantity = Number(fd.get('quantity'));
-          item.unit = fd.get('unit');
-          item.reason = fd.get('reason');
-          item.date = fd.get('date');
-          item.notes = fd.get('notes').trim();
-        });
+        await saveEntity('wasteLogs', {
+          ...rec,
+          dish: fd.get('dish').trim(),
+          category: fd.get('category'),
+          quantity: Number(fd.get('quantity')),
+          unit: fd.get('unit'),
+          reason: fd.get('reason'),
+          date: fd.get('date'),
+          notes: fd.get('notes').trim(),
+        }, true);
         toast('Waste log updated.', 'ok');
         close();
         onDone();
@@ -786,23 +773,21 @@ function renderPathwaysTab(body) {
     </div>
   `;
 
-  body.querySelector('#pw-form').addEventListener('submit', (e) => {
+  body.querySelector('#pw-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!validateForm(e.target)) return;
     const fd = new FormData(e.target);
-    mutate((d) => {
-      d.pathwayRecords.unshift({
-        id: uid('pw'),
-        siteId: fd.get('siteId'),
-        date: fd.get('date'),
-        item: fd.get('item').trim(),
-        quantity: Number(fd.get('quantity')),
-        unit: fd.get('unit'),
-        pathway: fd.get('pathway'),
-        authorisationChecked: fd.get('authorisationChecked') === 'on',
-        notes: fd.get('notes').trim(),
-      });
-    });
+    await saveEntity('pathwayRecords', {
+      id: uid('pw'),
+      siteId: fd.get('siteId'),
+      date: fd.get('date'),
+      item: fd.get('item').trim(),
+      quantity: Number(fd.get('quantity')),
+      unit: fd.get('unit'),
+      pathway: fd.get('pathway'),
+      authorisationChecked: fd.get('authorisationChecked') === 'on',
+      notes: fd.get('notes').trim(),
+    }, false);
     toast('Proposed zero-waste pathway saved.', 'ok');
     renderPathwaysTab(body);
   });
@@ -811,14 +796,12 @@ function renderPathwaysTab(body) {
     btn.addEventListener('click', async () => {
       const ok = await confirmDialog({
         title: 'Delete pathway record?',
-        message: 'Remove this record from local demo storage?',
+        message: 'Remove this record from storage?',
         confirmLabel: 'Delete',
         danger: true,
       });
       if (!ok) return;
-      mutate((d) => {
-        d.pathwayRecords = d.pathwayRecords.filter((x) => x.id !== btn.dataset.pwDel);
-      });
+      await deleteEntity('pathwayRecords', btn.dataset.pwDel);
       toast('Record removed.', 'ok');
       renderPathwaysTab(body);
     });

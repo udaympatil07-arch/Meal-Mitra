@@ -1,4 +1,4 @@
-import { state, mutate, getExpiryStatus, evaluateBatchFlags, updatePrefs } from '../state.js';
+import { state, saveEntity, deleteEntity, getExpiryStatus, evaluateBatchFlags, updatePrefs } from '../state.js';
 import { CONFIG } from '../config.js';
 import { uid } from '../services/storage.js';
 import {
@@ -137,9 +137,7 @@ function renderPartnersTab(body) {
           danger: true,
         });
         if (!ok) return;
-        mutate((d) => {
-          d.partners = d.partners.filter((x) => x.id !== btn.dataset.prtDel);
-        });
+        await deleteEntity('partners', btn.dataset.prtDel);
         toast('Partner profile deleted.', 'ok');
         draw();
       });
@@ -246,7 +244,7 @@ function openPartnerModal(existing, onDone) {
     onMount(modalBody, close) {
       modalBody.querySelector('[data-close]').addEventListener('click', close);
       const f = modalBody.querySelector('#prt-form');
-      f.addEventListener('submit', (e) => {
+      f.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!validateForm(f)) return;
         const fd = new FormData(f);
@@ -262,14 +260,7 @@ function openPartnerModal(existing, onDone) {
           reviewStatus: fd.get('reviewStatus'),
           notes: fd.get('notes').trim(),
         };
-        mutate((d) => {
-          if (isEdit) {
-            const idx = d.partners.findIndex((x) => x.id === existing.id);
-            if (idx >= 0) d.partners[idx] = payload;
-          } else {
-            d.partners.unshift(payload);
-          }
-        });
+        await saveEntity('partners', payload, isEdit);
         toast('Partner profile saved.', 'ok');
         close();
         onDone();

@@ -1,4 +1,4 @@
-import { state, updatePrefs, resetAllDemoData } from '../state.js';
+import { state, updatePrefs, resetAllDemoData, syncFromBackend } from '../state.js';
 import { getConnectionState, probeBackend, setDemoMode, API_ENDPOINTS } from '../services/api.js';
 import { LANGUAGE_META, t } from '../i18n/index.js';
 import { CONFIG } from '../config.js';
@@ -155,8 +155,9 @@ export function renderSettingsPage(container) {
     const res = await probeBackend(url);
     btn.disabled = false;
     if (res.ok) {
+      await syncFromBackend();
       statusBox.innerHTML = notice('Connected to FastAPI backend', esc(res.message), 'ok');
-      toast('Connected to live FastAPI backend.', 'ok');
+      toast('Connected to live FastAPI backend and synced data.', 'ok');
     } else {
       statusBox.innerHTML = notice('Backend unavailable — staying in demo fallback', esc(res.message), 'amber');
       toast('Backend unreachable; local demo mode remains active.', 'amber');
@@ -184,7 +185,7 @@ export function renderSettingsPage(container) {
       danger: true,
     });
     if (!ok) return;
-    resetAllDemoData();
+    await resetAllDemoData();
     toast('Demo data reset to sample seed dataset.', 'ok');
   });
 }

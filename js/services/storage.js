@@ -748,7 +748,7 @@ export function loadPrefs() {
     role: 'kitchen',
     siteId: 'all',
     apiBaseUrl: CONFIG.defaultApiBaseUrl,
-    forceDemoMode: true,
+    forceDemoMode: false,
     sidebarCollapsed: false,
   };
   try {

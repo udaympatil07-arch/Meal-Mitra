@@ -1,6 +1,7 @@
 import {
   state,
-  mutate,
+  saveEntity,
+  deleteEntity,
   filterBySite,
   getSiteName,
   evaluateBatchFlags,
@@ -157,9 +158,7 @@ function renderPassportTab(body) {
         danger: true,
       });
       if (!ok) return;
-      mutate((d) => {
-        d.batches = d.batches.filter((b) => b.id !== btn.dataset.bpDel);
-      });
+      await deleteEntity('batches', btn.dataset.bpDel);
       toast('Batch record removed.', 'ok');
       renderPassportTab(body);
     });
@@ -343,7 +342,7 @@ function openBatchModal(existing, onDone) {
     onMount(modalBody, close) {
       modalBody.querySelector('[data-close]').addEventListener('click', close);
       const f = modalBody.querySelector('#bp-form');
-      f.addEventListener('submit', (e) => {
+      f.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!validateForm(f)) return;
         const fd = new FormData(f);
@@ -366,14 +365,7 @@ function openBatchModal(existing, onDone) {
             visualCheckByHuman: fd.get('visualCheckByHuman') === 'on',
           },
         };
-        mutate((d) => {
-          if (isEdit) {
-            const idx = d.batches.findIndex((x) => x.id === existing.id);
-            if (idx >= 0) d.batches[idx] = payload;
-          } else {
-            d.batches.unshift(payload);
-          }
-        });
+        await saveEntity('batches', payload, isEdit);
         const flags = evaluateBatchFlags(payload);
         if (flags.flagCount > 0) {
           pushNotification({
@@ -463,7 +455,7 @@ function renderIncidentsTab(body) {
     <div class="stack">
       <div class="row-wrap">
         <h2 style="font-size:1.25rem;">Incident &amp; Batch Alert Manager</h2>
-        ${sourceTag(false, 'Local demo CRUD + alerts')}
+        ${sourceTag(state.isLive, state.isLive ? 'Live FastAPI CRUD + alerts' : 'Local demo CRUD + alerts')}
         <span class="spacer"></span>
         <button type="button" id="inc-add-btn" class="btn btn-danger btn-sm">${icon('plus', 14)} Report Incident</button>
       </div>
@@ -529,9 +521,7 @@ function renderIncidentsTab(body) {
         danger: true,
       });
       if (!ok) return;
-      mutate((d) => {
-        d.incidents = d.incidents.filter((x) => x.id !== btn.dataset.incDel);
-      });
+      await deleteEntity('incidents', btn.dataset.incDel);
       toast('Incident deleted.', 'ok');
       renderIncidentsTab(body);
     });
@@ -608,7 +598,7 @@ function openIncidentModal(existing, onDone) {
     onMount(modalBody, close) {
       modalBody.querySelector('[data-close]').addEventListener('click', close);
       const f = modalBody.querySelector('#inc-form');
-      f.addEventListener('submit', (e) => {
+      f.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!validateForm(f)) return;
         const fd = new FormData(f);
@@ -623,14 +613,7 @@ function openIncidentModal(existing, onDone) {
           date: fd.get('date'),
           details: fd.get('details').trim(),
         };
-        mutate((d) => {
-          if (isEdit) {
-            const idx = d.incidents.findIndex((x) => x.id === existing.id);
-            if (idx >= 0) d.incidents[idx] = payload;
-          } else {
-            d.incidents.unshift(payload);
-          }
-        });
+        await saveEntity('incidents', payload, isEdit);
         if (!isEdit) {
           pushNotification({
             siteId: payload.siteId,

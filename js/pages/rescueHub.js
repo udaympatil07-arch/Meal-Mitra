@@ -1,6 +1,7 @@
 import {
   state,
-  mutate,
+  saveEntity,
+  deleteEntity,
   filterBySite,
   getSiteName,
   getPartnerName,
@@ -8,6 +9,7 @@ import {
   suggestPartnerMatches,
   pushNotification,
 } from '../state.js';
+import { requestRescueMatches } from '../services/api.js';
 import { CONFIG } from '../config.js';
 import { relDate, uid } from '../services/storage.js';
 import {
@@ -258,9 +260,7 @@ function renderTaskBoardTab(body) {
           danger: true,
         });
         if (!ok) return;
-        mutate((d) => {
-          d.rescueTasks = d.rescueTasks.filter((t) => t.id !== btn.dataset.taskDel);
-        });
+        await deleteEntity('rescueTasks', btn.dataset.taskDel);
         toast('Rescue task removed.', 'ok');
         draw();
       });
@@ -351,7 +351,7 @@ function openTaskTransitionModal(task, onDone) {
     onMount(modalBody, close) {
       modalBody.querySelector('[data-close]').addEventListener('click', close);
       const f = modalBody.querySelector('#task-tr-form');
-      f.addEventListener('submit', (e) => {
+      f.addEventListener('submit', async (e) => {
         e.preventDefault();
         const fd = new FormData(f);
         const nextStatus = fd.get('status');
@@ -364,28 +364,31 @@ function openTaskTransitionModal(task, onDone) {
           return;
         }
 
-        mutate((d) => {
-          const item = d.rescueTasks.find((x) => x.id === task.id);
-          if (!item) return;
-          item.status = nextStatus;
-          item.partnerId = fd.get('partnerId');
-          item.volunteerId = fd.get('volunteerId');
-          item.pickupWindow = fd.get('pickupWindow').trim();
-          item.notes = fd.get('notes').trim();
-          if (by) item.humanConfirmedBy = `${by} (demo sim)`;
-        });
+        const updatedPayload = {
+          ...task,
+          status: nextStatus,
+          partnerId: fd.get('partnerId'),
+          volunteerId: fd.get('volunteerId'),
+          pickupWindow: fd.get('pickupWindow').trim(),
+          notes: fd.get('notes').trim(),
+          humanConfirmedBy: by || task.humanConfirmedBy || '',
+        };
 
-        pushNotification({
-          siteId: task.siteId,
-          severity: nextStatus === 'Cancelled' ? 'amber' : 'info',
-          title: `Simulated transition: ${task.id} → ${nextStatus}`,
-          message: `Recorded in local demo mode${by ? ` by ${by}` : ''}. No external message sent.`,
-          link: '#/feature/18',
-        });
-
-        toast(`Task ${task.id} moved to "${nextStatus}" (demo simulation).`, 'ok');
-        close();
-        onDone();
+        try {
+          const res = await saveEntity('rescueTasks', updatedPayload, true, { method: 'PATCH' });
+          pushNotification({
+            siteId: task.siteId,
+            severity: nextStatus === 'Cancelled' ? 'amber' : 'info',
+            title: `Task transition: ${task.id} → ${nextStatus}`,
+            message: `${res.live ? 'Saved to FastAPI backend' : 'Recorded in local demo mode'}${by ? ` by ${by}` : ''}. No external message sent.`,
+            link: '#/feature/18',
+          });
+          toast(`Task ${task.id} moved to "${nextStatus}".`, 'ok');
+          close();
+          onDone();
+        } catch (err) {
+          toast(err.message || 'Backend rejected stage transition.', 'red');
+        }
       });
     },
   });
@@ -450,32 +453,30 @@ function openRescueRequestModal(prefill, onDone) {
     onMount(modalBody, close) {
       modalBody.querySelector('[data-close]').addEventListener('click', close);
       const f = modalBody.querySelector('#rr-form');
-      f.addEventListener('submit', (e) => {
+      f.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!validateForm(f)) return;
         const fd = new FormData(f);
         const id = uid('rsc');
-        mutate((d) => {
-          d.rescueTasks.unshift({
-            id,
-            siteId: fd.get('siteId'),
-            batchId: fd.get('batchId'),
-            title: fd.get('title').trim(),
-            category: fd.get('category'),
-            quantity: Number(fd.get('quantity')),
-            unit: fd.get('unit'),
-            status: 'Needs Human Review',
-            priority: prefill?.isEmergency ? 'Urgent' : 'Normal',
-            isEmergency: Boolean(prefill?.isEmergency),
-            partnerId: '',
-            volunteerId: '',
-            pickupWindow: fd.get('pickupWindow').trim(),
-            notes: fd.get('notes').trim(),
-            createdAt: new Date().toISOString(),
-            humanConfirmedBy: '',
-          });
-        });
-        toast(`Request ${id} created under "Needs Human Review" (demo).`, 'ok');
+        const res = await saveEntity('rescueTasks', {
+          id,
+          siteId: fd.get('siteId'),
+          batchId: fd.get('batchId'),
+          title: fd.get('title').trim(),
+          category: fd.get('category'),
+          quantity: Number(fd.get('quantity')),
+          unit: fd.get('unit'),
+          status: 'Needs Human Review',
+          priority: prefill?.isEmergency ? 'Urgent' : 'Normal',
+          isEmergency: Boolean(prefill?.isEmergency),
+          partnerId: '',
+          volunteerId: '',
+          pickupWindow: fd.get('pickupWindow').trim(),
+          notes: fd.get('notes').trim(),
+          createdAt: new Date().toISOString(),
+          humanConfirmedBy: '',
+        }, false);
+        toast(`Request ${res.item.id} created under "Needs Human Review".`, 'ok');
         close();
         if (onDone) onDone();
       });
@@ -590,41 +591,39 @@ function renderEmergencyTab(body) {
     </div>
   `;
 
-  body.querySelector('#emg-form').addEventListener('submit', (e) => {
+  body.querySelector('#emg-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!validateForm(e.target)) return;
     const fd = new FormData(e.target);
     const id = uid('emg');
     const siteId = fd.get('siteId');
     const title = fd.get('title').trim();
-    mutate((d) => {
-      d.rescueTasks.unshift({
-        id,
-        siteId,
-        batchId: '',
-        title,
-        category: fd.get('category'),
-        quantity: Number(fd.get('quantity')),
-        unit: fd.get('unit'),
-        status: 'Needs Human Review',
-        priority: 'Urgent',
-        isEmergency: true,
-        partnerId: '',
-        volunteerId: '',
-        pickupWindow: fd.get('pickupWindow').trim(),
-        notes: fd.get('notes').trim(),
-        createdAt: new Date().toISOString(),
-        humanConfirmedBy: '',
-      });
-    });
+    const res = await saveEntity('rescueTasks', {
+      id,
+      siteId,
+      batchId: '',
+      title,
+      category: fd.get('category'),
+      quantity: Number(fd.get('quantity')),
+      unit: fd.get('unit'),
+      status: 'Needs Human Review',
+      priority: 'Urgent',
+      isEmergency: true,
+      partnerId: '',
+      volunteerId: '',
+      pickupWindow: fd.get('pickupWindow').trim(),
+      notes: fd.get('notes').trim(),
+      createdAt: new Date().toISOString(),
+      humanConfirmedBy: '',
+    }, false);
     pushNotification({
       siteId,
       severity: 'red',
       title: `URGENT rescue request: ${title}`,
-      message: `ID ${id} requires immediate human review before dispatch (local demo simulation).`,
+      message: `ID ${res.item.id} requires immediate human review before dispatch.`,
       link: '#/feature/18',
     });
-    toast(`Urgent request ${id} posted for human review (demo).`, 'amber');
+    toast(`Urgent request ${res.item.id} posted for human review.`, 'amber');
     renderEmergencyTab(body);
   });
 }
@@ -637,7 +636,7 @@ function renderMatchingTab(body) {
     <div class="stack">
       <div class="row-wrap">
         <h2 style="font-size:1.25rem;">NGO Demand Prediction &amp; Matching</h2>
-        ${sourceTag(false, 'Transparent demo match rules')}
+        ${sourceTag(state.isLive, state.isLive ? 'Live FastAPI matching' : 'Transparent demo match rules')}
       </div>
 
       ${notice(
@@ -664,14 +663,38 @@ function renderMatchingTab(body) {
   const sel = body.querySelector('#match-req-select');
   const resEl = body.querySelector('#match-results');
 
-  function draw() {
+  async function draw() {
     const req = openTasks.find((t) => t.id === sel.value);
     if (!req) {
       resEl.innerHTML = `<div class="card" style="grid-column:1/-1;"><div class="empty-state"><p>No open rescue requests available for matching.</p></div></div>`;
       return;
     }
 
-    const suggestions = suggestPartnerMatches(req);
+    let suggestions = suggestPartnerMatches(req);
+    if (state.isLive) {
+      const apiMatches = await requestRescueMatches({
+        rescueRequestId: req.id,
+        siteId: req.siteId,
+        category: req.category,
+        quantity: req.quantity,
+        unit: req.unit,
+        pickupWindow: req.pickupWindow,
+      });
+      if (apiMatches.live && Array.isArray(apiMatches.data?.suggestions)) {
+        suggestions = apiMatches.data.suggestions
+          .map((s) => {
+            const partner = state.data.partners.find((p) => p.id === s.partnerId);
+            if (!partner) return null;
+            return {
+              partner,
+              score: Math.min(100, Math.round(Number(s.score) || 0)),
+              reasons: s.reasons || [],
+              catMatch: (partner.categories || []).includes(req.category),
+            };
+          })
+          .filter(Boolean);
+      }
+    }
     resEl.innerHTML = suggestions
       .map(
         ({ partner, score, reasons, catMatch }) => `
@@ -709,16 +732,11 @@ function renderMatchingTab(body) {
           note: 'No external partner notification is sent in local demo mode. A human reviewer must still approve pickup.',
         });
         if (!ok) return;
-        mutate((d) => {
-          const item = d.rescueTasks.find((x) => x.id === req.id);
-          if (item) {
-            item.partnerId = partner.id;
-            if (['Draft', 'Posted', 'Needs Human Review'].includes(item.status)) {
-              item.status = 'Match Proposed';
-            }
-          }
-        });
-        toast(`Match proposed with ${partner.name} (demo simulation).`, 'ok');
+        const nextStatus = ['Draft', 'Posted', 'Needs Human Review'].includes(req.status)
+          ? 'Match Proposed'
+          : req.status;
+        await saveEntity('rescueTasks', { ...req, partnerId: partner.id, status: nextStatus }, true, { method: 'PATCH' });
+        toast(`Match proposed with ${partner.name}.`, 'ok');
         draw();
       });
     });
@@ -901,24 +919,22 @@ function renderExchangeTab(body) {
       onMount(modalBody, close) {
         modalBody.querySelector('[data-close]').addEventListener('click', close);
         const f = modalBody.querySelector('#exc-form');
-        f.addEventListener('submit', (e) => {
+        f.addEventListener('submit', async (e) => {
           e.preventDefault();
           if (!validateForm(f)) return;
           const fd = new FormData(f);
-          mutate((d) => {
-            d.exchanges.unshift({
-              id: uid('exc'),
-              siteId: fd.get('siteId'),
-              item: fd.get('item').trim(),
-              category: fd.get('category'),
-              quantity: Number(fd.get('quantity')),
-              unit: fd.get('unit'),
-              availableUntil: fd.get('availableUntil'),
-              storage: fd.get('storage').trim(),
-              qualityNotes: fd.get('qualityNotes').trim(),
-              status: 'Available (Human check required)',
-            });
-          });
+          await saveEntity('exchanges', {
+            id: uid('exc'),
+            siteId: fd.get('siteId'),
+            item: fd.get('item').trim(),
+            category: fd.get('category'),
+            quantity: Number(fd.get('quantity')),
+            unit: fd.get('unit'),
+            availableUntil: fd.get('availableUntil'),
+            storage: fd.get('storage').trim(),
+            qualityNotes: fd.get('qualityNotes').trim(),
+            status: 'Available (Human check required)',
+          }, false);
           toast('Exchange listing posted.', 'ok');
           close();
           renderExchangeTab(body);
@@ -934,15 +950,12 @@ function renderExchangeTab(body) {
       const ok = await confirmDialog({
         title: 'Confirm Exchange Eligibility?',
         message: `Confirm that human staff have checked quality, storage, and transfer details for "${ex.item}"?`,
-        confirmLabel: 'Confirm (Demo)',
-        note: 'Simulated local record — no inter-kitchen message is sent automatically.',
+        confirmLabel: 'Confirm',
+        note: 'Records human check on the exchange listing.',
       });
       if (!ok) return;
-      mutate((d) => {
-        const item = d.exchanges.find((x) => x.id === ex.id);
-        if (item) item.status = 'Exchange Confirmed (Demo)';
-      });
-      toast('Exchange confirmed (demo).', 'ok');
+      await saveEntity('exchanges', { ...ex, status: 'Exchange Confirmed (Human Checked)' }, true, { method: 'PATCH' });
+      toast('Exchange confirmed.', 'ok');
       renderExchangeTab(body);
     });
   });
@@ -956,9 +969,7 @@ function renderExchangeTab(body) {
         danger: true,
       });
       if (!ok) return;
-      mutate((d) => {
-        d.exchanges = d.exchanges.filter((x) => x.id !== btn.dataset.excDel);
-      });
+      await deleteEntity('exchanges', btn.dataset.excDel);
       toast('Listing removed.', 'ok');
       renderExchangeTab(body);
     });
@@ -1043,9 +1054,7 @@ function renderVolunteersTab(body) {
         danger: true,
       });
       if (!ok) return;
-      mutate((d) => {
-        d.volunteers = d.volunteers.filter((v) => v.id !== btn.dataset.volDel);
-      });
+      await deleteEntity('volunteers', btn.dataset.volDel);
       toast('Volunteer profile removed.', 'ok');
       renderVolunteersTab(body);
     });
@@ -1113,7 +1122,7 @@ function openVolunteerModal(existing, onDone) {
     onMount(modalBody, close) {
       modalBody.querySelector('[data-close]').addEventListener('click', close);
       const f = modalBody.querySelector('#vol-form');
-      f.addEventListener('submit', (e) => {
+      f.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!validateForm(f)) return;
         const fd = new FormData(f);
@@ -1127,14 +1136,7 @@ function openVolunteerModal(existing, onDone) {
           availability: fd.get('availability').trim(),
           status: fd.get('status'),
         };
-        mutate((d) => {
-          if (isEdit) {
-            const idx = d.volunteers.findIndex((x) => x.id === existing.id);
-            if (idx >= 0) d.volunteers[idx] = payload;
-          } else {
-            d.volunteers.unshift(payload);
-          }
-        });
+        await saveEntity('volunteers', payload, isEdit);
         toast('Volunteer profile saved.', 'ok');
         close();
         onDone();

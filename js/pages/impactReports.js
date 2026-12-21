@@ -1,4 +1,4 @@
-import { state, mutate, filterBySite, getSiteName } from '../state.js';
+import { state, saveEntity, deleteEntity, filterBySite, getSiteName } from '../state.js';
 import { CONFIG } from '../config.js';
 import { relDate, uid } from '../services/storage.js';
 import {
@@ -188,9 +188,7 @@ export function renderImpactReportsPage(container) {
           danger: true,
         });
         if (!ok) return;
-        mutate((d) => {
-          d.impactLedger = d.impactLedger.filter((x) => x.id !== btn.dataset.impDel);
-        });
+        await deleteEntity('impactLedger', btn.dataset.impDel);
         toast('Ledger entry removed.', 'ok');
         draw();
       });
@@ -276,22 +274,20 @@ function openImpactModal(onDone) {
         if (meta) unitIn.value = meta.unitDefault;
       });
       const f = modalBody.querySelector('#imp-form');
-      f.addEventListener('submit', (e) => {
+      f.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!validateForm(f)) return;
         const fd = new FormData(f);
-        mutate((d) => {
-          d.impactLedger.unshift({
-            id: uid('imp'),
-            siteId: fd.get('siteId'),
-            date: fd.get('date'),
-            category: fd.get('category'),
-            quantity: Number(fd.get('quantity')),
-            unit: fd.get('unit').trim(),
-            source: fd.get('source').trim(),
-            notes: fd.get('notes').trim(),
-          });
-        });
+        await saveEntity('impactLedger', {
+          id: uid('imp'),
+          siteId: fd.get('siteId'),
+          date: fd.get('date'),
+          category: fd.get('category'),
+          quantity: Number(fd.get('quantity')),
+          unit: fd.get('unit').trim(),
+          source: fd.get('source').trim(),
+          notes: fd.get('notes').trim(),
+        }, false);
         toast('Impact ledger entry saved.', 'ok');
         close();
         onDone();

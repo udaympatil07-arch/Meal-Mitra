@@ -1,6 +1,58 @@
 import { loadDemoData, saveDemoData, resetDemoData as resetSeed, loadPrefs, savePrefs } from './services/storage.js';
-import { setApiBaseUrl, setDemoMode, getConnectionState } from './services/api.js';
+import {
+  setApiBaseUrl,
+  setDemoMode,
+  getConnectionState,
+  fetchAllCollections,
+  createCollectionItem,
+  updateCollectionItem,
+  deleteCollectionItem,
+  resetBackendDemoData,
+} from './services/api.js';
 import { setLang } from './i18n/index.js';
+
+export const COLLECTION_SLUGS = {
+  sites: 'sites',
+  wasteLogs: 'waste-logs',
+  inventory: 'inventory',
+  experiments: 'experiments',
+  purchasePlans: 'purchase-plans',
+  events: 'events',
+  batches: 'batches',
+  rescueTasks: 'rescue-requests',
+  exchanges: 'exchanges',
+  partners: 'partners',
+  volunteers: 'volunteers',
+  incidents: 'incidents',
+  pathwayRecords: 'pathways',
+  impactLedger: 'impact-ledger',
+  menuFlags: 'menu-flags',
+};
+
+function normalizeRecord(key, rec) {
+  if (!rec || typeof rec !== 'object') return rec;
+  if (key === 'batches') {
+    const allergens = Array.isArray(rec.allergens) ? rec.allergens.join(', ') : (rec.allergens || '');
+    return {
+      ...rec,
+      allergens,
+      storageDetails: rec.storageDetails || '',
+      checklist: rec.checklist || {},
+    };
+  }
+  if (key === 'rescueTasks') {
+    return {
+      ...rec,
+      batchId: rec.batchId || '',
+      partnerId: rec.partnerId || '',
+      volunteerId: rec.volunteerId || '',
+      priority: rec.priority || (rec.isEmergency ? 'Urgent' : 'Normal'),
+      humanConfirmedBy: rec.humanConfirmedBy || '',
+      notes: rec.notes || '',
+    };
+  }
+  return rec;
+}
 
 const listeners = new Set();
 
@@ -71,9 +123,112 @@ export function updatePrefs(patch, reason = 'prefs') {
   emit(reason);
 }
 
-export function resetAllDemoData() {
+export async function resetAllDemoData() {
+  if (getConnectionState().isLive) {
+    try {
+      await resetBackendDemoData();
+      await syncFromBackend();
+      return;
+    } catch (err) {
+      console.warn('Backend demo reset failed; resetting local cache:', err);
+    }
+  }
   data = resetSeed();
   emit('reset');
+}
+
+export async function syncFromBackend() {
+  if (!getConnectionState().isLive) return false;
+  try {
+    const remote = await fetchAllCollections();
+    const next = {
+      ...data,
+      meta: {
+        isDemoSeed: true,
+        syncedAt: new Date().toISOString(),
+        note: 'Live FastAPI backend store (sample seed unless real measurements are added).',
+      },
+    };
+    Object.keys(COLLECTION_SLUGS).forEach((key) => {
+      if (Array.isArray(remote[key])) {
+        next[key] = remote[key].map((item) => normalizeRecord(key, item));
+      }
+    });
+    if (Array.isArray(remote.notifications) && remote.notifications.length) {
+      next.notifications = remote.notifications;
+    }
+    data = next;
+    saveDemoData(data);
+    emit('sync');
+    return true;
+  } catch (err) {
+    console.warn('Meal Mitra syncFromBackend failed:', err);
+    return false;
+  }
+}
+
+/**
+ * Persists a create or update operation to FastAPI when connected,
+ * keeping local state & localStorage in sync. Falls back to local demo storage
+ * if offline/network error, while rethrowing 4xx validation errors (e.g. missing humanConfirmedBy).
+ */
+export async function saveEntity(collectionKey, record, isEdit = false, { method = 'PUT' } = {}) {
+  const slug = COLLECTION_SLUGS[collectionKey];
+  let saved = normalizeRecord(collectionKey, record);
+  let usedLive = false;
+
+  if (slug && getConnectionState().isLive) {
+    try {
+      const serverItem = isEdit
+        ? await updateCollectionItem(slug, record.id, record, method)
+        : await createCollectionItem(slug, record);
+      saved = normalizeRecord(collectionKey, serverItem);
+      usedLive = true;
+    } catch (err) {
+      if (err && err.status >= 400 && err.status < 500) {
+        throw err;
+      }
+      console.warn(`Live save failed for ${slug}; falling back to localStorage:`, err);
+    }
+  }
+
+  mutate((d) => {
+    const list = (d[collectionKey] = Array.isArray(d[collectionKey]) ? d[collectionKey] : []);
+    if (isEdit) {
+      const idx = list.findIndex((x) => x.id === saved.id);
+      if (idx >= 0) list[idx] = { ...list[idx], ...saved };
+      else list.unshift(saved);
+    } else {
+      list.unshift(saved);
+    }
+  });
+
+  return { item: saved, live: usedLive };
+}
+
+export async function deleteEntity(collectionKey, id) {
+  const slug = COLLECTION_SLUGS[collectionKey];
+  let usedLive = false;
+
+  if (slug && getConnectionState().isLive) {
+    try {
+      await deleteCollectionItem(slug, id);
+      usedLive = true;
+    } catch (err) {
+      if (err && err.status >= 400 && err.status < 500 && err.status !== 404) {
+        throw err;
+      }
+      console.warn(`Live delete failed for ${slug}/${id}; updating local cache:`, err);
+    }
+  }
+
+  mutate((d) => {
+    if (Array.isArray(d[collectionKey])) {
+      d[collectionKey] = d[collectionKey].filter((x) => x.id !== id);
+    }
+  });
+
+  return { deleted: id, live: usedLive };
 }
 
 /* ==========================================================================

@@ -25,7 +25,7 @@ export function renderOverviewPage(container) {
   const activeRescues = rescueTasks.filter((r) => !['Cancelled', 'Recipient Confirmed'].includes(r.status));
   const totalWasteLogged = wasteLogs.reduce((sum, w) => sum + (Number(w.quantity) || 0), 0);
   const currentRole = CONFIG.roles.find((r) => r.id === state.role) || CONFIG.roles[0];
-  const siteLabel = state.siteId === 'all' ? 'All sites (demo)' : getSiteName(state.siteId);
+  const siteLabel = state.siteId === 'all' ? (isLive ? 'All sites' : 'All sites (demo)') : getSiteName(state.siteId);
 
   container.innerHTML = `
     <div class="overview-hero">
@@ -237,12 +237,12 @@ export function renderOverviewPage(container) {
       <div class="card-body">
         <div class="grid grid-4">
           <a href="${featureHref(1)}" class="feature-card" style="text-decoration:none;">
-            <div class="feature-card-head">${badge('Demo insights', 'amber', 'info')}</div>
+            <div class="feature-card-head">${badge(isLive ? 'Live insights API' : 'Demo insights', isLive ? 'ok' : 'amber', isLive ? 'checkCircle' : 'info')}</div>
             <h3>AI Food Waste Detective</h3>
             <p>Rule-based patterns from saved waste logs.</p>
           </a>
           <a href="${featureHref(4)}" class="feature-card" style="text-decoration:none;">
-            <div class="feature-card-head">${badge('QR needs API', 'amber', 'qr')}</div>
+            <div class="feature-card-head">${badge(isLive ? 'Live QR API' : 'QR needs API', isLive ? 'ok' : 'amber', 'qr')}</div>
             <h3>Digital Food Passport</h3>
             <p>Batch metadata, checklist, and handover status.</p>
           </a>

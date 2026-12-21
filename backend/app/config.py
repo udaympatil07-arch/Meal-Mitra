@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     firestore_credentials_json: str | None = None
 
     # Public frontend URL embedded in batch QR payloads (traceability only)
-    public_base_url: str = "http://localhost:5173"
+    public_base_url: str = "http://localhost:8000"
 
     @property
     def cors_origin_list(self) -> list[str]:
