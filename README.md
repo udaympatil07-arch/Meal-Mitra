@@ -126,3 +126,24 @@ meal-mitra/
 │       └── about.js         # About / Team & Principles
 └── README.md
 ```
+
+## Backend (`backend/`)
+
+A runnable FastAPI implementation of the contract above lives in [`backend/`](backend/README.md).
+
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --port 8000      # API docs: http://localhost:8000/docs
+```
+
+Then run the frontend on port 5173 and set **Settings → FastAPI Backend Connection**
+to `http://localhost:8000`. Implemented tonight: `/api/health`, `/api/auth/me`,
+`/api/sites`, generic CRUD for 11 collections, `POST /api/predictions/prep`
+(rule + scikit-learn Ridge, advisory only), `GET /api/insights/waste` (rule-based
+patterns; optional Gemini note), `POST /api/rescue/matches` (scored suggestions
+requiring human confirmation), and `GET /api/batches/{id}/qr` (real Python QR PNG).
+In-memory demo store by default; Firebase Firestore adapter and Gemini wrapper are
+optional via `.env`. See [`STATUS_AND_PLAN.md`](STATUS_AND_PLAN.md) for the
+feature-by-feature status table, demo script, and phased build plan.

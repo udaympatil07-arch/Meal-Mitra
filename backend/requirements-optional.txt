@@ -1,0 +1,5 @@
+# Optional integrations — install only when credentials are ready
+# Firebase Firestore persistence (PPT slide 7)
+firebase-admin>=6.5
+# Gemini advisory explanations (advisory only; API key stays on backend)
+google-generativeai>=0.8
