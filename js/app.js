@@ -8,6 +8,7 @@ import {
   verifyStoredSession,
   signOut,
   filterBySite,
+  getScopedNotifications,
   getUnreadNotificationsCount,
   getExpiryStatus,
   evaluateBatchFlags,
@@ -20,18 +21,18 @@ import { icon } from './components/icons.js';
 import { esc, fmtDateTime, closeModal, badge } from './components/ui.js';
 import { destroyAllCharts } from './components/charts.js';
 
-import { renderCatalogPage, FEATURES } from './pages/catalog.js?v=6';
-import { renderPrepMenuPage } from './pages/prepMenu.js?v=6';
-import { renderWasteInventoryPage } from './pages/wasteInventory.js?v=6';
-import { renderRescueHubPage } from './pages/rescueHub.js?v=6';
-import { renderFoodSafetyPage } from './pages/foodSafety.js?v=6';
-import { renderImpactReportsPage } from './pages/impactReports.js?v=6';
-import { renderPartnersAdminPage } from './pages/partnersAdmin.js?v=6';
-import { renderSettingsPage } from './pages/settings.js?v=6';
-import { renderAboutPage } from './pages/about.js?v=6';
-import { renderWelcomePage } from './pages/welcome.js?v=7';
-import { renderLoginPage } from './pages/login.js?v=7';
-import { renderOverviewPage } from './pages/overview.js?v=7';
+import { renderCatalogPage, FEATURES } from './pages/catalog.js?v=9';
+import { renderPrepMenuPage } from './pages/prepMenu.js?v=9';
+import { renderWasteInventoryPage } from './pages/wasteInventory.js?v=9';
+import { renderRescueHubPage } from './pages/rescueHub.js?v=9';
+import { renderFoodSafetyPage } from './pages/foodSafety.js?v=9';
+import { renderImpactReportsPage } from './pages/impactReports.js?v=9';
+import { renderPartnersAdminPage } from './pages/partnersAdmin.js?v=9';
+import { renderSettingsPage } from './pages/settings.js?v=9';
+import { renderAboutPage } from './pages/about.js?v=9';
+import { renderWelcomePage } from './pages/welcome.js?v=9';
+import { renderLoginPage } from './pages/login.js?v=9';
+import { renderOverviewPage } from './pages/overview.js?v=9';
 
 const NAV_GROUPS = [
   {
@@ -51,7 +52,8 @@ const NAV_GROUPS = [
         labelKey: 'nav.wasteInventory',
         icon: 'package',
         badgeFn: () => {
-          const cnt = filterBySite(state.data.inventory).filter((i) => ['expired', 'today'].includes(getExpiryStatus(i.expiryDate).code)).length;
+          if (state.role !== 'kitchen') return null;
+          const cnt = filterBySite(state.data.inventory).filter((i) => ['expired', 'today', 'soon'].includes(getExpiryStatus(i.expiryDate).code)).length;
           return cnt > 0 ? { text: String(cnt), urgent: true } : null;
         },
       },
@@ -324,7 +326,7 @@ function renderNotificationsBadge() {
 function renderNotificationsDrawer() {
   const body = document.getElementById('notifications-body');
   const sub = document.getElementById('notifications-subtitle');
-  const list = filterBySite(state.data.notifications);
+  const list = getScopedNotifications();
   const unread = list.filter((n) => !n.read).length;
 
   sub.textContent = `${unread} unread · ${state.siteId === 'all' ? 'All sites' : getSiteName(state.siteId)}`;

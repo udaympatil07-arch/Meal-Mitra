@@ -35,8 +35,8 @@ export const CONFIG = {
     {
       id: 'kitchen',
       labelKey: 'roles.kitchen',
-      short: 'RT',
-      portalTitle: 'Restaurant / Kitchen Login',
+      short: 'RO',
+      portalTitle: 'Restaurant Owner Login',
       orgLabel: 'Restaurant or Kitchen Name',
       orgPlaceholder: 'Enter your restaurant or kitchen name',
       allowRegister: true,

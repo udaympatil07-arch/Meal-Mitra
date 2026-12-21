@@ -238,7 +238,7 @@ function renderInventoryTab(body) {
   draw();
 }
 
-function openInventoryModal(existing, onDone) {
+export function openInventoryModal(existing, onDone) {
   const isEdit = Boolean(existing);
   const rec = existing || {
     siteId: state.siteId === 'all' ? state.data.sites[0]?.id || '' : state.siteId,

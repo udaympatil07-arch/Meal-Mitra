@@ -358,25 +358,44 @@ export function getVolunteerName(volId) {
  */
 export function getExpiryStatus(expiryDateStr) {
   if (!expiryDateStr) {
-    return { code: 'unknown', label: 'No date', badgeClass: 'badge-neutral', daysDiff: null };
+    return { code: 'unknown', label: 'No date', countdownText: 'No expiry date', badgeClass: 'badge-neutral', daysDiff: null };
   }
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const exp = new Date(`${expiryDateStr}T00:00:00`);
   if (Number.isNaN(exp.getTime())) {
-    return { code: 'unknown', label: 'Invalid date', badgeClass: 'badge-neutral', daysDiff: null };
+    return { code: 'unknown', label: 'Invalid date', countdownText: 'Invalid date', badgeClass: 'badge-neutral', daysDiff: null };
   }
   const diffDays = Math.round((exp - today) / 86400000);
   if (diffDays < 0) {
-    return { code: 'expired', label: 'Expired', badgeClass: 'badge-red', daysDiff: diffDays };
+    const ago = Math.abs(diffDays);
+    return {
+      code: 'expired',
+      label: 'Expired',
+      countdownText: `Expired ${ago} day${ago === 1 ? '' : 's'} ago`,
+      badgeClass: 'badge-red',
+      daysDiff: diffDays,
+    };
   }
   if (diffDays === 0) {
-    return { code: 'today', label: 'Expires today', badgeClass: 'badge-red', daysDiff: 0 };
+    return { code: 'today', label: 'Expires today', countdownText: 'Expires today', badgeClass: 'badge-red', daysDiff: 0 };
   }
   if (diffDays <= 3) {
-    return { code: 'soon', label: `Expires soon (${diffDays}d)`, badgeClass: 'badge-amber', daysDiff: diffDays };
+    return {
+      code: 'soon',
+      label: `Expires soon (${diffDays}d)`,
+      countdownText: diffDays === 1 ? 'Expires tomorrow' : `In ${diffDays} days`,
+      badgeClass: 'badge-amber',
+      daysDiff: diffDays,
+    };
   }
-  return { code: 'inDate', label: `In date (${diffDays}d)`, badgeClass: 'badge-ok', daysDiff: diffDays };
+  return {
+    code: 'inDate',
+    label: `In date (${diffDays}d)`,
+    countdownText: `In ${diffDays} days`,
+    badgeClass: 'badge-ok',
+    daysDiff: diffDays,
+  };
 }
 
 /**
@@ -576,9 +595,17 @@ export function suggestPartnerMatches(request) {
     .sort((a, b) => b.score - a.score);
 }
 
-export function getUnreadNotificationsCount() {
+export function getScopedNotifications() {
   const scoped = filterBySite(data.notifications);
-  return scoped.filter((n) => !n.read).length;
+  const role = state.role;
+  if (role !== 'kitchen') {
+    return scoped.filter((n) => !(String(n.id || '').startsWith('ntf-inv-') || n.link === '#/feature/13'));
+  }
+  return scoped;
+}
+
+export function getUnreadNotificationsCount() {
+  return getScopedNotifications().filter((n) => !n.read).length;
 }
 
 export function pushNotification({ siteId, severity = 'amber', title, message, link = '#/rescue-hub' }) {

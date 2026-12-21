@@ -62,8 +62,8 @@ export const en = {
     roleDisclaimer: 'Preview only — not real authentication. Backend enforces actual permissions.',
   },
   roles: {
-    kitchen: 'Restaurant / Kitchen User',
-    kitchenDesc: 'Prep plans, expiry tracking, waste logs, batches & surplus posting.',
+    kitchen: 'Restaurant Owner',
+    kitchenDesc: 'Track food items, near-expiry alerts, prep plans, waste logs & surplus posting.',
     ngo: 'NGO / Community Partner',
     ngoDesc: 'Review proposed matches, pickup tasks, recipient confirmations & profile.',
     event_coordinator: 'Event Coordinator',

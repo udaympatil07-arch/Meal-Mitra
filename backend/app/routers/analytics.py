@@ -144,34 +144,42 @@ def validation_metrics(siteId: str | None = Query(default=None)):
 
 
 @router.get("/api/notifications")
-def list_notifications(siteId: str | None = Query(default=None)):
-    """In-app reminders derived from near-expiry inventory & rescue tasks needing review."""
+def list_notifications(siteId: str | None = Query(default=None), role: str | None = Query(default=None)):
+    """In-app reminders derived from near-expiry inventory (restaurant owner) & rescue tasks."""
     store = get_store()
     items: list[dict[str, Any]] = []
     today = date.today()
 
-    for inv in store.list("inventory", siteId):
-        exp_str = inv.get("expiryDate")
-        if not exp_str:
-            continue
-        try:
-            exp_date = datetime.strptime(exp_str, "%Y-%m-%d").date()
-        except ValueError:
-            continue
-        diff = (exp_date - today).days
-        if diff <= 1:
-            severity = "red" if diff <= 0 else "amber"
-            label = "Expired" if diff < 0 else ("Expires today" if diff == 0 else "Expires tomorrow")
-            items.append({
-                "id": f"ntf-inv-{inv.get('id')}",
-                "siteId": inv.get("siteId"),
-                "severity": severity,
-                "title": f"{label}: {inv.get('item')}",
-                "message": "Check storage condition manually. Expiry alert is not a food-safety certificate.",
-                "link": "#/feature/13",
-                "read": False,
-                "delivery": "in-app-simulated",
-            })
+    if role in (None, "", "kitchen"):
+        for inv in store.list("inventory", siteId):
+            exp_str = inv.get("expiryDate")
+            if not exp_str:
+                continue
+            try:
+                exp_date = datetime.strptime(exp_str, "%Y-%m-%d").date()
+            except ValueError:
+                continue
+            diff = (exp_date - today).days
+            if diff <= 3:
+                severity = "red" if diff <= 0 else "amber"
+                if diff < 0:
+                    label = f"Expired {abs(diff)} day(s) ago"
+                elif diff == 0:
+                    label = "Expires today"
+                elif diff == 1:
+                    label = "Expires tomorrow"
+                else:
+                    label = f"Expires in {diff} days"
+                items.append({
+                    "id": f"ntf-inv-{inv.get('id')}",
+                    "siteId": inv.get("siteId"),
+                    "severity": severity,
+                    "title": f"{label}: {inv.get('item')}",
+                    "message": f"{inv.get('quantity')} {inv.get('unit')} — check storage condition before expiry.",
+                    "link": "#/feature/13",
+                    "read": False,
+                    "delivery": "in-app-simulated",
+                })
 
     for task in store.list("rescue-requests", siteId):
         if task.get("status") == "Needs Human Review" or task.get("isEmergency"):
