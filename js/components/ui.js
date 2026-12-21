@@ -91,7 +91,7 @@ export function notice(title, body, variant = 'info', iconName = null) {
 }
 
 export function sourceTag(isLive = false, customLabel = null) {
-  const label = customLabel || (isLive ? 'Live backend data' : 'Sample demo data');
+  const label = customLabel || (isLive ? 'Live backend data' : 'Local browser storage');
   return `<span class="source-tag${isLive ? ' live' : ''}">${esc(label)}</span>`;
 }
 

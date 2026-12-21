@@ -303,8 +303,8 @@ function renderStatusRibbon() {
       <span class="status-ribbon-actions"><a href="#/settings">${esc(t('ribbon.configure'))}</a></span>
     `;
   } else {
-    modeTitle.textContent = 'Local Demo Mode';
-    modeDesc.textContent = 'Browser storage · sample data';
+    modeTitle.textContent = 'Local Browser Mode';
+    modeDesc.textContent = 'Browser localStorage';
     ribbon.innerHTML = `
       <span class="status-ribbon-main">${icon('alert', 15)}<span><strong>${esc(t('ribbon.demoTitle'))}:</strong> ${esc(t('ribbon.demoDesc'))}</span></span>
       <span class="status-ribbon-actions">

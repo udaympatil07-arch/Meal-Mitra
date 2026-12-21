@@ -63,7 +63,7 @@ function renderInventoryTab(body) {
     <div class="stack">
       <div class="row-wrap">
         <h2 style="font-size:1.25rem;">Smart Inventory &amp; Expiry Tracker</h2>
-        ${sourceTag(state.isLive, state.isLive ? 'Live backend' : 'Sample demo data')}
+        ${sourceTag(state.isLive, state.isLive ? 'Live backend' : 'Local storage')}
         <span class="spacer"></span>
         <button type="button" id="inv-export-btn" class="btn btn-sm">${icon('download', 14)} Export CSV</button>
         <button type="button" id="inv-add-btn" class="btn btn-primary btn-sm">${icon('plus', 14)} Add Item</button>
@@ -345,7 +345,7 @@ function renderWasteLogTab(body) {
     <div class="stack">
       <div class="row-wrap">
         <h2 style="font-size:1.25rem;">Quick Waste Logging Assistant</h2>
-        ${sourceTag(state.isLive, state.isLive ? 'Live backend' : 'Sample demo data')}
+        ${sourceTag(state.isLive, state.isLive ? 'Live backend' : 'Local storage')}
         <span class="spacer"></span>
         <button type="button" id="wl-export-btn" class="btn btn-sm">${icon('download', 14)} Export CSV</button>
       </div>

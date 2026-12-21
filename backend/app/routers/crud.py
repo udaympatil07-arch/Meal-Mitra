@@ -27,6 +27,7 @@ COLLECTIONS: dict[str, set[str]] = {
     "pathways": {"GET", "POST", "DELETE"},
     "impact-ledger": {"GET", "POST", "DELETE"},
     "menu-flags": {"GET", "POST", "PUT", "PATCH", "DELETE"},
+    "sites": {"GET", "POST", "PUT", "PATCH", "DELETE"},
 }
 
 

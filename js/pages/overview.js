@@ -25,7 +25,7 @@ export function renderOverviewPage(container) {
   const activeRescues = rescueTasks.filter((r) => !['Cancelled', 'Recipient Confirmed'].includes(r.status));
   const totalWasteLogged = wasteLogs.reduce((sum, w) => sum + (Number(w.quantity) || 0), 0);
   const currentRole = CONFIG.roles.find((r) => r.id === state.role) || CONFIG.roles[0];
-  const siteLabel = state.siteId === 'all' ? (isLive ? 'All sites' : 'All sites (demo)') : getSiteName(state.siteId);
+  const siteLabel = state.siteId === 'all' ? 'All sites' : getSiteName(state.siteId);
 
   container.innerHTML = `
     <div class="overview-hero">
@@ -42,10 +42,10 @@ export function renderOverviewPage(container) {
 
     ${
       isLive
-        ? notice('Connected to FastAPI backend', 'Live endpoints are active where available. Any module without a live response remains explicitly labelled.', 'ok')
+        ? notice('Connected to FastAPI backend', 'Live backend endpoints are active. Records you log are saved on the server.', 'ok')
         : notice(
-            'Honest measurement notice — Local Demo Mode',
-            'All numbers, charts, and records below are <strong>sample demo data</strong> saved in your browser (localStorage). They are <strong>not</strong> live AI output, certified food-safety checks, or achieved community impact.',
+            'Local Browser Storage Mode',
+            'FastAPI backend is not connected. Records you add are saved in your browser (localStorage).',
             'amber'
           )
     }
@@ -105,7 +105,7 @@ export function renderOverviewPage(container) {
         <div class="card-header">
           <div>
             <h2 class="card-title">Logged Waste by Food Category</h2>
-            <p class="card-subtitle">Aggregated from saved waste records (unit varies if mixed; sample records are kg).</p>
+            <p class="card-subtitle">Aggregated from saved waste records.</p>
           </div>
           ${sourceTag(isLive)}
         </div>
@@ -135,7 +135,7 @@ export function renderOverviewPage(container) {
             <h2 class="card-title">Predicted vs Actual Demand (Portions)</h2>
             <p class="card-subtitle">Illustrative comparison from recent logged services (prepared vs served).</p>
           </div>
-          ${sourceTag(isLive, isLive ? 'Live data' : 'Sample demo data')}
+          ${sourceTag(isLive, isLive ? 'Live data' : 'Local storage')}
         </div>
         <div class="card-body">
           <div id="ov-chart-demand" class="chart-box"></div>
@@ -269,7 +269,7 @@ export function renderOverviewPage(container) {
   renderChart('ov-chart-waste', {
     type: 'bar',
     labels: [...catMap.keys()],
-    datasets: [{ label: 'Logged waste (sample kg/units)', data: [...catMap.values()].map((v) => Number(v.toFixed(1))), color: '#123B2F' }],
+    datasets: [{ label: 'Logged waste (units)', data: [...catMap.values()].map((v) => Number(v.toFixed(1))), color: '#123B2F' }],
     unit: 'kg',
     ariaLabel: 'Logged waste by category bar chart',
   });

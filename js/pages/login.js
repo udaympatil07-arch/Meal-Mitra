@@ -67,7 +67,7 @@ export function renderLoginPage(container, requestedRole = null) {
                 ${icon('globe', 14)}
                 <span>${currentLang === 'kn' ? 'ಕನ್ನಡ' : 'EN'}</span>
               </button>
-              <a href="#/overview" class="btn btn-lime btn-sm">${activeUser ? 'Open Dashboard' : 'Dashboard Guest'}</a>
+              <a href="#/overview" class="btn btn-lime btn-sm">${activeUser ? 'Open Dashboard' : 'Explore Workspace'}</a>
             </nav>
           </div>
         </header>
@@ -78,7 +78,7 @@ export function renderLoginPage(container, requestedRole = null) {
               <div>
                 <div class="welcome-kicker-row" style="margin-bottom:8px;">
                   <span class="welcome-topic-pill">Separate Role Portals</span>
-                  ${badge(isLive ? 'FastAPI Auth Live' : 'Offline Demo Mode', isLive ? 'ok' : 'amber', isLive ? 'checkCircle' : 'info')}
+                  ${badge(isLive ? 'FastAPI Auth Live' : 'Offline Mode', isLive ? 'ok' : 'amber', isLive ? 'checkCircle' : 'info')}
                 </div>
                 <h1 class="login-page-title">Sign In to Meal Mitra</h1>
                 <p class="login-page-sub">Choose your portal — Restaurant / Kitchen, NGO Partner, Event Coordinator, Volunteer, or Admin.</p>
@@ -143,41 +143,30 @@ export function renderLoginPage(container, requestedRole = null) {
                 </div>
 
                 <div class="card-body stack" style="gap:16px;">
-                  ${
-                    roleMeta.allowRegister
-                      ? `<div class="login-mode-tabs" role="tablist">
-                          <button type="button" role="tab" aria-selected="${authTab === 'signin'}" class="login-mode-tab${authTab === 'signin' ? ' active' : ''}" data-auth-tab="signin">Sign In</button>
-                          <button type="button" role="tab" aria-selected="${authTab === 'register'}" class="login-mode-tab${authTab === 'register' ? ' active' : ''}" data-auth-tab="register">Create Account</button>
-                        </div>`
-                      : notice('Admin Login Only', 'Administrator accounts cannot self-register. Use the seeded admin credentials below.', 'info')
-                  }
+                  <div class="login-mode-tabs" role="tablist">
+                    <button type="button" role="tab" aria-selected="${authTab === 'signin'}" class="login-mode-tab${authTab === 'signin' ? ' active' : ''}" data-auth-tab="signin">Sign In</button>
+                    <button type="button" role="tab" aria-selected="${authTab === 'register'}" class="login-mode-tab${authTab === 'register' ? ' active' : ''}" data-auth-tab="register">Create Account</button>
+                  </div>
 
                   <div id="login-error-box"></div>
 
                   ${
-                    authTab === 'signin' || !roleMeta.allowRegister
+                    authTab === 'signin'
                       ? `
                     <form id="portal-signin-form" novalidate>
                       <div class="stack" style="gap:12px;">
                         <div class="field">
                           <label for="li-email">Email Address <span class="req">*</span></label>
-                          <input type="email" id="li-email" name="email" required placeholder="${esc(roleMeta.demoEmail)}" autocomplete="username">
+                          <input type="email" id="li-email" name="email" required placeholder="name@example.org" autocomplete="username">
                           <span class="error-msg"></span>
                         </div>
                         <div class="field">
                           <label for="li-pass">Password <span class="req">*</span></label>
-                          <input type="password" id="li-pass" name="password" required placeholder="Enter password" autocomplete="current-password">
+                          <input type="password" id="li-pass" name="password" required placeholder="Enter your password" autocomplete="current-password">
                           <span class="error-msg"></span>
                         </div>
-                        <div class="login-demo-helper">
-                          <div>
-                            <strong>Demo account for ${esc(roleMeta.portalTitle)}</strong>
-                            <div class="cell-sub" style="margin:2px 0 0;"><code>${esc(roleMeta.demoEmail)}</code> · Password: <code>${esc(roleMeta.demoPass)}</code></div>
-                          </div>
-                          <button type="button" class="btn btn-secondary btn-sm" id="fill-demo-btn">Fill Demo Credentials</button>
-                        </div>
                         <div class="form-actions" style="justify-content:space-between;">
-                          <a href="#/overview" class="btn btn-sm">Continue as Guest</a>
+                          <button type="button" class="btn btn-sm" data-auth-tab="register">New here? Create Account</button>
                           <button type="submit" class="btn btn-lime" id="signin-submit-btn">Sign In as ${esc(roleMeta.short)} ${icon('arrowRight', 15)}</button>
                         </div>
                       </div>
@@ -256,15 +245,6 @@ export function renderLoginPage(container, requestedRole = null) {
     });
 
     const errBox = container.querySelector('#login-error-box');
-
-    // Fill demo credentials helper
-    container.querySelector('#fill-demo-btn')?.addEventListener('click', () => {
-      const emailIn = container.querySelector('#li-email');
-      const passIn = container.querySelector('#li-pass');
-      if (emailIn) emailIn.value = roleMeta.demoEmail;
-      if (passIn) passIn.value = roleMeta.demoPass;
-      errBox.innerHTML = '';
-    });
 
     // Sign in submit
     const signInForm = container.querySelector('#portal-signin-form');

@@ -238,8 +238,8 @@ export function renderWelcomePage(container) {
                 <span>
                   ${
                     isLive
-                      ? 'Connected to the FastAPI backend. Some demo-labelled modules remain clearly marked.'
-                      : 'Running in <strong>local demo mode</strong> with sample browser data — no real users, live AI, or external delivery services are connected.'
+                      ? 'Connected to the FastAPI backend. Create an account or sign in through your role portal.'
+                      : 'Running in <strong>local browser mode</strong> — sign in or create records in your browser storage.'
                   }
                 </span>
               </p>

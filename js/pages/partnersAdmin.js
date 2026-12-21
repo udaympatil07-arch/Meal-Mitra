@@ -51,7 +51,7 @@ function renderPartnersTab(body) {
     <div class="stack">
       <div class="row-wrap">
         <h2 style="font-size:1.25rem;">Verified Partner Profiles</h2>
-        ${sourceTag(false, 'Sample directory')}
+        ${sourceTag(state.isLive, state.isLive ? 'Live directory' : 'Local storage')}
         <span class="spacer"></span>
         <button type="button" id="prt-export-btn" class="btn btn-sm">${icon('download', 14)} Export CSV</button>
         <button type="button" id="prt-add-btn" class="btn btn-primary btn-sm">${icon('plus', 14)} Add Partner</button>
@@ -285,7 +285,9 @@ function renderMultiSiteTab(body) {
     <div class="stack">
       <div class="row-wrap">
         <h2 style="font-size:1.25rem;">Multi-Site Admin Dashboard</h2>
-        ${sourceTag(state.isLive, state.isLive ? 'Live data' : 'Sample multi-site data')}
+        ${sourceTag(state.isLive, state.isLive ? 'Live data' : 'Local storage')}
+        <span class="spacer"></span>
+        <button type="button" id="ms-add-site-btn" class="btn btn-primary btn-sm">${icon('plus', 14)} Add Site</button>
       </div>
 
       ${notice(
@@ -344,6 +346,65 @@ function renderMultiSiteTab(body) {
     </div>
   `;
 
+  body.querySelector('#ms-add-site-btn').addEventListener('click', () => {
+    openModal({
+      title: 'Add Kitchen / Organisation Site',
+      bodyHtml: `
+        <form id="site-add-form" novalidate>
+          <div class="form-grid">
+            <div class="field full">
+              <label for="st-name">Site / Kitchen / Venue Name <span class="req">*</span></label>
+              <input id="st-name" name="name" required placeholder="Enter kitchen, restaurant, or venue name">
+              <span class="error-msg"></span>
+            </div>
+            <div class="field">
+              <label for="st-area">Area / Address <span class="req">*</span></label>
+              <input id="st-area" name="area" required placeholder="Neighbourhood / City">
+              <span class="error-msg"></span>
+            </div>
+            <div class="field">
+              <label for="st-type">Site Type</label>
+              <select id="st-type" name="type">
+                <option>Restaurant / Kitchen</option>
+                <option>Community Kitchen</option>
+                <option>Event Venue</option>
+                <option>Institutional Dining</option>
+                <option>Student Hostel</option>
+              </select>
+            </div>
+            <div class="field full">
+              <label for="st-meals">Average Daily Meals</label>
+              <input type="number" id="st-meals" name="dailyMealsAvg" min="0" value="0">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Site</button>
+          </div>
+        </form>
+      `,
+      onMount(modalBody, close) {
+        modalBody.querySelector('[data-close]').addEventListener('click', close);
+        const f = modalBody.querySelector('#site-add-form');
+        f.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!validateForm(f)) return;
+          const fd = new FormData(f);
+          await saveEntity('sites', {
+            id: uid('site'),
+            name: fd.get('name').trim(),
+            area: fd.get('area').trim(),
+            type: fd.get('type'),
+            dailyMealsAvg: Number(fd.get('dailyMealsAvg') || 0),
+          }, false);
+          toast('Site added.', 'ok');
+          close();
+          renderMultiSiteTab(body);
+        });
+      },
+    });
+  });
+
   body.querySelectorAll('[data-focus-site]').forEach((btn) => {
     btn.addEventListener('click', () => {
       updatePrefs({ siteId: btn.dataset.focusSite });
@@ -355,7 +416,7 @@ function renderMultiSiteTab(body) {
     type: 'bar',
     labels: summaries.map((s) => s.site.name.split(' ')[0]),
     datasets: [
-      { label: 'Logged waste (sample units)', data: summaries.map((s) => s.wasteKg), color: '#123B2F' },
+      { label: 'Logged waste (units)', data: summaries.map((s) => s.wasteKg), color: '#123B2F' },
       { label: 'Rescue requests', data: summaries.map((s) => s.rescues), color: '#48A987' },
       { label: 'Expiry alerts (expired/today)', data: summaries.map((s) => s.expAlert), color: '#E66F5D' },
     ],

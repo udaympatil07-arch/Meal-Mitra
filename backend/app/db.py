@@ -1,10 +1,9 @@
 """Data layer abstraction.
 
-Default: JSON-persisted local store seeded with clearly labelled sample records,
-so the API runs with no external credentials and preserves changes across
-restarts. When FIRESTORE_CREDENTIALS_JSON points to a Firebase service-account
-JSON, the same interface is backed by Cloud Firestore. No secrets are ever sent
-to the browser.
+Default: JSON-persisted local store starting completely empty (no demo records).
+When FIRESTORE_CREDENTIALS_JSON points to a Firebase service-account JSON, the
+same interface is backed by Cloud Firestore. No secrets are ever sent to the
+browser.
 """
 
 from __future__ import annotations
@@ -16,7 +15,6 @@ import os
 import secrets
 import threading
 import uuid
-from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -63,146 +61,36 @@ def verify_password(password: str, stored_hash: str) -> bool:
     return hmac.compare_digest(candidate, expected)
 
 
-def _iso_days(n: int) -> str:
-    return (date.today() - timedelta(days=n)).isoformat()
-
-
-def _iso_dt(hours_offset: int = 0) -> str:
-    dt = datetime.now() + timedelta(hours=hours_offset)
-    return dt.strftime("%Y-%m-%dT%H:%M")
-
-
 def seed_data() -> dict[str, list[dict[str, Any]]]:
-    """Clearly labelled sample dataset for local/demo mode."""
+    """Clean empty store with one default primary site."""
     return {
         "sites": [
-            {"id": "site-kor", "name": "Koramangala Community Kitchen", "area": "Koramangala, Bengaluru", "type": "Community Kitchen", "dailyMealsAvg": 240},
-            {"id": "site-ind", "name": "Indiranagar Dining Hall", "area": "Indiranagar, Bengaluru", "type": "Institutional Dining", "dailyMealsAvg": 180},
-            {"id": "site-jay", "name": "Jayanagar Hostel Mess", "area": "Jayanagar, Bengaluru", "type": "Student Hostel", "dailyMealsAvg": 310},
+            {
+                "id": "site-main",
+                "name": "Main Site",
+                "area": "Primary Location",
+                "type": "Kitchen / Organisation",
+                "dailyMealsAvg": 0,
+            },
         ],
-        "waste-logs": [
-            {"id": "log-1", "siteId": "site-kor", "date": _iso_days(12), "dish": "Cooked Rice", "category": "Cooked Rice & Grains", "quantity": 6.2, "unit": "kg", "reason": "Over-preparation", "prepared": 220, "mealsServed": 196, "notes": "Sample seed record, not real measurement."},
-            {"id": "log-2", "siteId": "site-kor", "date": _iso_days(9), "dish": "Dal Curry", "category": "Curry & Dal", "quantity": 4.1, "unit": "kg", "reason": "Attendance drop", "prepared": 200, "mealsServed": 171, "notes": "Sample seed record."},
-            {"id": "log-3", "siteId": "site-kor", "date": _iso_days(6), "dish": "Cooked Rice", "category": "Cooked Rice & Grains", "quantity": 7.8, "unit": "kg", "reason": "Over-preparation", "prepared": 235, "mealsServed": 198, "notes": "Sample seed record."},
-            {"id": "log-4", "siteId": "site-ind", "date": _iso_days(11), "dish": "Vegetable Stir Fry", "category": "Vegetables & Produce", "quantity": 3.5, "unit": "kg", "reason": "Plate leftover", "prepared": 150, "mealsServed": 132, "notes": "Sample seed record."},
-            {"id": "log-5", "siteId": "site-ind", "date": _iso_days(7), "dish": "Chapatis", "category": "Bakery & Bread", "quantity": 5.0, "unit": "portions", "reason": "Over-preparation", "prepared": 165, "mealsServed": 140, "notes": "Sample seed record."},
-            {"id": "log-6", "siteId": "site-jay", "date": _iso_days(10), "dish": "Cooked Rice", "category": "Cooked Rice & Grains", "quantity": 9.4, "unit": "kg", "reason": "Over-preparation", "prepared": 300, "mealsServed": 252, "notes": "Sample seed record."},
-            {"id": "log-7", "siteId": "site-jay", "date": _iso_days(5), "dish": "Curd", "category": "Dairy & Chilled", "quantity": 2.6, "unit": "litres", "reason": "Expired in storage", "prepared": 40, "mealsServed": 33, "notes": "Sample seed record."},
-            {"id": "log-8", "siteId": "site-kor", "date": _iso_days(4), "dish": "Dal Curry", "category": "Curry & Dal", "quantity": 3.2, "unit": "kg", "reason": "Over-preparation", "prepared": 210, "mealsServed": 186, "notes": "Sample seed record."},
-            {"id": "log-9", "siteId": "site-ind", "date": _iso_days(3), "dish": "Cooked Rice", "category": "Cooked Rice & Grains", "quantity": 4.8, "unit": "kg", "reason": "Attendance drop", "prepared": 175, "mealsServed": 148, "notes": "Sample seed record."},
-            {"id": "log-10", "siteId": "site-jay", "date": _iso_days(2), "dish": "Chapatis", "category": "Bakery & Bread", "quantity": 6.1, "unit": "portions", "reason": "Over-preparation", "prepared": 290, "mealsServed": 248, "notes": "Sample seed record."},
-            {"id": "log-11", "siteId": "site-kor", "date": _iso_days(1), "dish": "Vegetable Stir Fry", "category": "Vegetables & Produce", "quantity": 2.9, "unit": "kg", "reason": "Trim / peel prep loss", "prepared": 140, "mealsServed": 129, "notes": "Sample seed record."},
-            {"id": "log-12", "siteId": "site-jay", "date": _iso_days(1), "dish": "Dal Curry", "category": "Curry & Dal", "quantity": 5.7, "unit": "kg", "reason": "Over-preparation", "prepared": 285, "mealsServed": 246, "notes": "Sample seed record."},
-        ],
-        "inventory": [
-            {"id": "inv-1", "siteId": "site-kor", "item": "Paneer (Fresh Block)", "category": "Dairy & Chilled", "quantity": 4.5, "unit": "kg", "expiryDate": _iso_days(1), "storageNotes": "Chiller rack B · seal opened 2 days ago (sample)."},
-            {"id": "inv-2", "siteId": "site-kor", "item": "Whole Wheat Bread Loaves", "category": "Bakery & Bread", "quantity": 14, "unit": "packets", "expiryDate": _iso_days(0), "storageNotes": "Dry pantry shelf 2 · keep covered (sample)."},
-            {"id": "inv-3", "siteId": "site-ind", "item": "Curd / Plain Yogurt", "category": "Dairy & Chilled", "quantity": 8, "unit": "litres", "expiryDate": _iso_days(-1), "storageNotes": "Cold room 4°C target (sample — verify thermometer)."},
-            {"id": "inv-4", "siteId": "site-jay", "item": "Tomatoes (Local Crate)", "category": "Vegetables & Produce", "quantity": 18, "unit": "kg", "expiryDate": _iso_days(-2), "storageNotes": "Ventilated crate · sort soft tomatoes first (sample)."},
-            {"id": "inv-5", "siteId": "site-jay", "item": "Sona Masoori Rice", "category": "Dry Staples", "quantity": 65, "unit": "kg", "expiryDate": _iso_days(-45), "storageNotes": "Airtight food-grade drum (sample)."},
-        ],
-        "partners": [
-            {"id": "prt-1", "name": "Annapoorna Food Bank", "contact": "contact@example.org", "area": "Koramangala, Bengaluru", "hours": "10:00–18:00", "capacityKg": 120, "categories": ["Cooked Rice & Grains", "Curry & Dal", "Packed Meals"], "reviewStatus": "Profile reviewed", "notes": "Sample profile; review status is not a food-safety certification."},
-            {"id": "prt-2", "name": "Indiranagar Community Care", "contact": "care@example.org", "area": "Indiranagar, Bengaluru", "hours": "09:00–17:00", "capacityKg": 70, "categories": ["Packed Meals", "Bakery & Bread", "Beverages & Fruits"], "reviewStatus": "Review pending", "notes": "Sample profile."},
-            {"id": "prt-3", "name": "Jayanagar Night Shelter Kitchen", "contact": "shelter@example.org", "area": "Jayanagar, Bengaluru", "hours": "18:00–22:00", "capacityKg": 90, "categories": ["Cooked Rice & Grains", "Curry & Dal", "Vegetables & Produce"], "reviewStatus": "Profile entered", "notes": "Sample profile."},
-        ],
-        "volunteers": [
-            {"id": "vol-1", "name": "Sample Volunteer A", "phone": "+91-00000-00001", "area": "Koramangala", "vehicle": "Two-wheeler", "capacityKg": 20, "availability": "Evenings", "status": "Available"},
-            {"id": "vol-2", "name": "Sample Driver B", "phone": "+91-00000-00002", "area": "Central Bengaluru", "vehicle": "Mini van", "capacityKg": 80, "availability": "Flexible", "status": "Available"},
-        ],
-        "batches": [
-            {"id": "batch-demo-1", "siteId": "site-kor", "dish": "Cooked Rice & Curds", "category": "Packed Meals", "quantity": 18, "unit": "portions", "preparedAt": _iso_dt(-1), "storageDetails": "Hot-pack, insulated carrier (sample).", "handoverStatus": "Posted", "allergens": "Dairy", "checklist": {"cleanContainers": True, "coveredSealed": True, "timeRecorded": True, "allergensNoted": True, "visualCheckByHuman": True}, "notes": "Sample batch; QR is traceability, not a safety proof."},
-            {"id": "batch-demo-2", "siteId": "site-ind", "dish": "Vegetable Pulao", "category": "Packed Meals", "quantity": 12, "unit": "portions", "preparedAt": _iso_dt(-5), "storageDetails": "Chilled after service (sample).", "handoverStatus": "Needs Human Review", "allergens": "", "checklist": {"cleanContainers": False, "coveredSealed": True, "timeRecorded": True, "allergensNoted": True, "visualCheckByHuman": False}, "notes": "Missing checks -> flagged for human review (sample)."},
-        ],
-        "rescue-requests": [
-            {"id": "rescue-1", "siteId": "site-kor", "batchId": "batch-demo-1", "title": "Surplus packed lunches — Koramangala", "category": "Packed Meals", "quantity": 18, "unit": "portions", "status": "Match Proposed", "priority": "Normal", "isEmergency": False, "partnerId": "prt-1", "volunteerId": "vol-1", "pickupWindow": "Today 16:00–18:00", "notes": "Sample record; human confirmation required.", "humanConfirmedBy": ""},
-            {"id": "rescue-2", "siteId": "site-ind", "batchId": "batch-demo-2", "title": "Unserved Vegetable Pulao trays", "category": "Cooked Rice & Grains", "quantity": 12, "unit": "kg", "status": "Needs Human Review", "priority": "Urgent", "isEmergency": True, "partnerId": "", "volunteerId": "", "pickupWindow": "Today before 20:00", "notes": "Sample urgent request awaiting human review.", "humanConfirmedBy": ""},
-        ],
-        "events": [
-            {"id": "evt-1", "siteId": "site-kor", "name": "College Fest Day 1", "date": _iso_days(-3), "expectedAttendance": 400, "menuNotes": "Rice, dal, vegetables (sample).", "pickupPlan": "Reserve NGO pickup after 15:00 if surplus (sample).", "status": "Planned"},
-        ],
-        "impact-ledger": [
-            {"id": "led-1", "siteId": "site-kor", "date": _iso_days(1), "category": "measured", "quantity": 6.2, "unit": "kg", "source": "waste-logs/log-1", "notes": "Sample; categories kept separate and never merged."},
-            {"id": "led-2", "siteId": "site-kor", "date": _iso_days(1), "category": "donated", "quantity": 5.0, "unit": "kg", "source": "rescue-1", "notes": "Sample; needs recipient confirmation before 'collected'."},
-        ],
-        "experiments": [
-            {"id": "exp-1", "siteId": "site-kor", "title": "Split-batch late rice cooking trial", "dish": "Cooked Rice", "baselineStart": _iso_days(14), "baselineEnd": _iso_days(8), "baselineMealsServed": 620, "baselineWasteKg": 24.5, "postStart": _iso_days(7), "postEnd": _iso_days(1), "postMealsServed": 635, "postWasteKg": 16.2, "notes": "Sample experiment; check attendance variance before attributing change."},
-        ],
-        "purchase-plans": [
-            {"id": "plan-1", "siteId": "site-kor", "ingredient": "Sona Masoori Rice", "unit": "kg", "currentStock": 42, "forecastNeed": 95, "safetyBuffer": 10, "proposedPurchase": 63, "notes": "Sample calculation — verify pantry drum before ordering."},
-        ],
-        "exchanges": [
-            {"id": "ex-1", "siteId": "site-ind", "item": "Whole Wheat Flour", "category": "Dry Staples", "quantity": 15, "unit": "kg", "availableUntil": _iso_days(-2), "storage": "Sealed food-grade sack", "qualityNotes": "Unopened surplus ahead of weekend break (sample).", "status": "Available (Human check required)"},
-        ],
-        "incidents": [
-            {"id": "inc-1", "siteId": "site-ind", "batchId": "batch-demo-2", "title": "Container visual check pending", "severity": "Medium", "status": "Under Human Review", "reportedBy": "Kitchen Coordinator (sample)", "date": _iso_days(0), "details": "Sample incident: verify container seal before approving rescue."},
-        ],
-        "pathways": [
-            {"id": "pw-1", "siteId": "site-kor", "date": _iso_days(1), "item": "Vegetable peels & trimmings", "quantity": 4.2, "unit": "kg", "pathway": "composting", "authorisationChecked": True, "notes": "Sample record: on-site aerobic bin."},
-        ],
-        "menu-flags": [
-            {"id": "mflag-1", "dish": "Cooked Rice", "flagged": True, "notes": "Recurring over-preparation noted across sites (sample)."},
-        ],
+        "waste-logs": [],
+        "inventory": [],
+        "partners": [],
+        "volunteers": [],
+        "batches": [],
+        "rescue-requests": [],
+        "events": [],
+        "impact-ledger": [],
+        "experiments": [],
+        "purchase-plans": [],
+        "exchanges": [],
+        "incidents": [],
+        "pathways": [],
+        "menu-flags": [],
         "preferences": [
             {"id": "default", "lang": "en", "lowBandwidth": False},
         ],
-        "users": [
-            {
-                "id": "usr-kitchen-1",
-                "name": "Ravi Shetty (Kitchen Lead)",
-                "email": "kitchen@mealmitra.local",
-                "passwordHash": hash_password("kitchen123", "mm-seed-kitchen"),
-                "role": "kitchen",
-                "orgName": "Koramangala Community Kitchen",
-                "siteIds": ["site-kor", "site-ind", "site-jay"],
-                "defaultSiteId": "site-kor",
-                "isDemoUser": True,
-            },
-            {
-                "id": "usr-ngo-1",
-                "name": "Meera Nair (NGO Coordinator)",
-                "email": "ngo@mealmitra.local",
-                "passwordHash": hash_password("ngo123", "mm-seed-ngo"),
-                "role": "ngo",
-                "orgName": "Annapoorna Food Bank",
-                "siteIds": ["site-kor", "site-ind", "site-jay"],
-                "defaultSiteId": "all",
-                "isDemoUser": True,
-            },
-            {
-                "id": "usr-event-1",
-                "name": "Arjun Rao (Event Coordinator)",
-                "email": "events@mealmitra.local",
-                "passwordHash": hash_password("events123", "mm-seed-event"),
-                "role": "event_coordinator",
-                "orgName": "Bengaluru Campus Events Desk",
-                "siteIds": ["site-kor", "site-ind", "site-jay"],
-                "defaultSiteId": "site-kor",
-                "isDemoUser": True,
-            },
-            {
-                "id": "usr-vol-1",
-                "name": "Karthik Gowda (Pickup Driver)",
-                "email": "volunteer@mealmitra.local",
-                "passwordHash": hash_password("volunteer123", "mm-seed-vol"),
-                "role": "volunteer",
-                "orgName": "Meal Mitra Dispatch Fleet",
-                "siteIds": ["site-kor", "site-ind", "site-jay"],
-                "defaultSiteId": "all",
-                "isDemoUser": True,
-            },
-            {
-                "id": "usr-admin-1",
-                "name": "System Administrator",
-                "email": "admin@mealmitra.local",
-                "passwordHash": hash_password("admin123", "mm-seed-admin"),
-                "role": "admin",
-                "orgName": "Meal Mitra Governance",
-                "siteIds": ["site-kor", "site-ind", "site-jay"],
-                "defaultSiteId": "all",
-                "isDemoUser": True,
-            },
-        ],
+        "users": [],
         "sessions": [],
     }
 
@@ -225,7 +113,7 @@ class MemoryStore:
                         loaded.setdefault(key, default_rows)
                     return loaded
             except Exception as exc:
-                print(f"[db] Failed to read {self._persist_path} ({exc}); re-seeding.")
+                print(f"[db] Failed to read {self._persist_path} ({exc}); resetting store.")
         self._save_unlocked(base)
         return base
 
@@ -347,7 +235,7 @@ def get_store():
     if cred_path and os.path.exists(cred_path):
         try:
             _store = FirestoreStore(cred_path)
-        except Exception as exc:  # pragma: no cover - fallback keeps demo runnable
+        except Exception as exc:  # pragma: no cover - fallback keeps app runnable
             print(f"[db] Firestore unavailable ({exc}); falling back to local JSON-backed store.")
     if _store is None:
         _store = MemoryStore()

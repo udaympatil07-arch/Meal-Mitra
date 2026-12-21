@@ -38,8 +38,8 @@ export function renderImpactReportsPage(container) {
     })}
 
     ${notice(
-      'No merged headline total — sample data only',
-      'Mixing predicted estimates with measured weight or recipient-confirmed donations causes double-counting. Every category below is shown independently. All seeded entries are <strong>sample demo data</strong>, not achieved community impact.',
+      'Categories kept strictly separate',
+      'Mixing predicted estimates with measured weight or recipient-confirmed donations causes double-counting. Every category below is shown independently and never merged into one total.',
       'amber'
     )}
 
@@ -208,7 +208,7 @@ export function renderImpactReportsPage(container) {
         { label: 'Unit', key: 'unit' },
         { label: 'Source', key: 'source' },
         { label: 'Notes', key: 'notes' },
-        { label: 'Data Mode', value: () => (isLive ? 'Live backend' : 'Sample demo data') },
+        { label: 'Data Mode', value: () => (isLive ? 'Live backend' : 'Local storage') },
       ],
       lastFiltered
     );

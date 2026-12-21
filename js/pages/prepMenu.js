@@ -142,7 +142,7 @@ function renderDetectiveTab(body) {
               <h3 class="card-title">Logged Waste by Reason</h3>
               <p class="card-subtitle">Summed quantity from saved records.</p>
             </div>
-            ${sourceTag(false, 'Sample demo data')}
+            ${sourceTag(state.isLive, state.isLive ? 'Live backend' : 'Local storage')}
           </div>
           <div class="card-body">
             <div id="detective-chart" class="chart-box"></div>

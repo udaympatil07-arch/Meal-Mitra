@@ -120,27 +120,10 @@ export async function loginWithPortal({ email, password, role }) {
       role: res.user.role,
       siteId: res.user.defaultSiteId || prefs.siteId || 'all',
     }, 'auth');
+    await syncFromBackend();
     return { live: true, user: res.user };
   }
-
-  // Offline demo login matching seeded portal accounts
-  const roleMeta = CONFIG.roles.find((r) => r.id === role);
-  if (!roleMeta) throw new Error('Unknown login portal.');
-  if (email.trim().toLowerCase() === roleMeta.demoEmail && password === roleMeta.demoPass) {
-    const user = {
-      id: `demo-${role}`,
-      name: `${roleMeta.portalTitle.replace(' Login', '')} (Offline Demo)`,
-      email: roleMeta.demoEmail,
-      role,
-      orgName: roleMeta.orgPlaceholder.replace(/^e\.g\.\s*/, ''),
-      defaultSiteId: 'all',
-    };
-    auth = { token: `demo-token-${role}`, user };
-    saveAuthSession(auth);
-    updatePrefs({ role }, 'auth');
-    return { live: false, user };
-  }
-  throw new Error('Invalid credentials in offline demo mode. Click "Fill Demo Credentials" or connect FastAPI.');
+  throw new Error('Backend server is unreachable. Start FastAPI or create an account once connected.');
 }
 
 export async function registerWithPortal({ name, email, password, role, orgName, defaultSiteId }) {
@@ -153,18 +136,19 @@ export async function registerWithPortal({ name, email, password, role, orgName,
       role: res.user.role,
       siteId: res.user.defaultSiteId || 'all',
     }, 'auth');
+    await syncFromBackend();
     return { live: true, user: res.user };
   }
 
   const user = {
-    id: `demo-${Date.now().toString(36)}`,
+    id: `local-${Date.now().toString(36)}`,
     name: name.trim(),
     email: email.trim().toLowerCase(),
     role,
     orgName: orgName.trim(),
     defaultSiteId: defaultSiteId || 'all',
   };
-  auth = { token: `demo-token-${Date.now().toString(36)}`, user };
+  auth = { token: `local-token-${Date.now().toString(36)}`, user };
   saveAuthSession(auth);
   updatePrefs({ role, siteId: user.defaultSiteId }, 'auth');
   return { live: false, user };
@@ -257,9 +241,8 @@ export async function syncFromBackend() {
     const next = {
       ...data,
       meta: {
-        isDemoSeed: true,
+        isDemoSeed: false,
         syncedAt: new Date().toISOString(),
-        note: 'Live FastAPI backend store (sample seed unless real measurements are added).',
       },
     };
     Object.keys(COLLECTION_SLUGS).forEach((key) => {
@@ -267,7 +250,7 @@ export async function syncFromBackend() {
         next[key] = remote[key].map((item) => normalizeRecord(key, item));
       }
     });
-    if (Array.isArray(remote.notifications) && remote.notifications.length) {
+    if (Array.isArray(remote.notifications)) {
       next.notifications = remote.notifications;
     }
     data = next;

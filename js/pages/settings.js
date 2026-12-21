@@ -104,23 +104,23 @@ export function renderSettingsPage(container) {
         </div>
       </section>
 
-      <!-- Browser Storage Management -->
+      <!-- Storage Management -->
       <section class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Local Demo Data Management</h2>
-            <p class="card-subtitle">Data persists across page refreshes using browser <code>localStorage</code>.</p>
+            <h2 class="card-title">Data &amp; Storage Management</h2>
+            <p class="card-subtitle">Data persists on the FastAPI backend and browser <code>localStorage</code>.</p>
           </div>
         </div>
         <div class="card-body stack" style="gap:12px;">
           <p style="font-size:0.86rem;color:var(--ink-700);">
-            Export all current demo records as JSON for inspection or backup, or reset back to the clearly labelled Meal Mitra sample seed dataset.
+            Export all current records as JSON for backup, or clear all records to start fresh.
           </p>
           <div class="row-wrap">
-            <button type="button" class="btn btn-secondary" id="export-json-btn">${icon('download', 15)} Export Demo JSON</button>
-            <button type="button" class="btn btn-danger-outline" id="reset-demo-btn">${icon('refresh', 15)} Reset Demo Data</button>
+            <button type="button" class="btn btn-secondary" id="export-json-btn">${icon('download', 15)} Export JSON</button>
+            <button type="button" class="btn btn-danger-outline" id="reset-demo-btn">${icon('refresh', 15)} Clear All Data</button>
           </div>
-          ${notice('Storage scope', `Browser key: <code>${esc(CONFIG.storageKey)}</code>. Clearing browser site data also resets demo records.`, 'info')}
+          ${notice('Storage scope', `Browser key: <code>${esc(CONFIG.storageKey)}</code>. Clearing browser site data clears local cache.`, 'info')}
         </div>
       </section>
     </div>
@@ -173,19 +173,19 @@ export function renderSettingsPage(container) {
   });
 
   container.querySelector('#export-json-btn').addEventListener('click', () => {
-    downloadJson('meal-mitra-demo-data.json', state.data);
-    toast('Exported demo data JSON.', 'ok');
+    downloadJson('meal-mitra-data.json', state.data);
+    toast('Exported data JSON.', 'ok');
   });
 
   container.querySelector('#reset-demo-btn').addEventListener('click', async () => {
     const ok = await confirmDialog({
-      title: 'Reset all demo data?',
-      message: 'This clears any records you created or edited in localStorage and restores the original clearly labelled Meal Mitra sample dataset.',
-      confirmLabel: 'Reset Demo Data',
+      title: 'Clear all saved data?',
+      message: 'This clears all records you created and resets the workspace to an empty state.',
+      confirmLabel: 'Clear All Data',
       danger: true,
     });
     if (!ok) return;
     await resetAllDemoData();
-    toast('Demo data reset to sample seed dataset.', 'ok');
+    toast('All workspace data cleared.', 'ok');
   });
 }

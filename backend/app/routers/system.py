@@ -30,7 +30,7 @@ class RegisterRequest(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     email: str = Field(min_length=3, max_length=200)
     password: str = Field(min_length=6, max_length=200)
-    role: Literal["kitchen", "ngo", "event_coordinator", "volunteer"]
+    role: Literal["kitchen", "ngo", "event_coordinator", "volunteer", "admin"]
     orgName: str = Field(min_length=2, max_length=160)
     defaultSiteId: str | None = "all"
 
@@ -118,8 +118,31 @@ def register(payload: RegisterRequest):
     if existing is not None:
         raise HTTPException(status_code=409, detail="An account with this email already exists. Please sign in instead.")
 
-    site_ids = [s["id"] for s in store.list("sites")]
+    sites_list = store.list("sites")
+    site_ids = [s["id"] for s in sites_list]
     default_site = payload.defaultSiteId if payload.defaultSiteId in site_ids else "all"
+
+    # When a Restaurant/Kitchen or Event Coordinator registers, create a site for their organisation if not yet present
+    if payload.role in ("kitchen", "event_coordinator") and payload.orgName.strip():
+        org_clean = payload.orgName.strip()
+        existing_site = next(
+            (s for s in sites_list if (s.get("name") or "").strip().lower() == org_clean.lower()),
+            None,
+        )
+        if existing_site is None:
+            new_site = store.add(
+                "sites",
+                {
+                    "name": org_clean,
+                    "area": "Registered Location",
+                    "type": "Event Venue" if payload.role == "event_coordinator" else "Restaurant / Kitchen",
+                    "dailyMealsAvg": 0,
+                },
+            )
+            site_ids.append(new_site["id"])
+            default_site = new_site["id"]
+        else:
+            default_site = existing_site["id"]
     user = store.add(
         "users",
         {

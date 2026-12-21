@@ -84,8 +84,7 @@ def predict(history: list[dict], payload: dict) -> dict:
             recommended = max(rule_total, math.ceil(predicted * (diners / max(attendance, 1)) + buffer))
             mode = "sklearn"
             notes_parts.append(
-                f"Adjusted with a Ridge regression on {row_count} logged services (meals served, weekday, month); "
-                "history currently comes from seed/demo records — retrain on real kitchen data before relying on numbers."
+                f"Adjusted with a Ridge regression on {row_count} logged services (meals served, weekday, month)."
             )
         elif SETTINGS.predictor_mode == "sklearn":
             notes_parts.append("Insufficient history for sklearn; rule baseline used.")
