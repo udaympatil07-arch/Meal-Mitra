@@ -42,7 +42,7 @@ export function renderOverviewPage(container) {
 
     ${
       isLive
-        ? notice('Connected to FastAPI backend', 'Live backend endpoints are active. Records you log are saved on the server.', 'ok')
+        ? ''
         : notice(
             'Local Browser Storage Mode',
             'FastAPI backend is not connected. Records you add are saved in your browser (localStorage).',

@@ -122,7 +122,6 @@ export function renderLoginPage(container, requestedRole = null) {
                               <span class="badge ${active ? 'badge-ok' : 'badge-neutral'}">${esc(r.short)}</span>
                             </span>
                             <span class="login-portal-desc">${esc(t(r.descriptionKey))}</span>
-                            <span class="login-portal-url">#/login/${esc(r.id)}</span>
                           </span>
                         </button>`;
                     })

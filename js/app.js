@@ -110,7 +110,7 @@ function initIcons() {
   set('notifications-close-btn', 'x', 18);
 }
 
-let featuresMenuExpanded = true;
+let featuresMenuExpanded = false;
 
 function renderSidebarNav() {
   const nav = document.getElementById('sidebar-nav');
@@ -297,12 +297,11 @@ function renderStatusRibbon() {
 
   if (conn.isLive) {
     modeTitle.textContent = 'Live Backend';
-    modeDesc.textContent = conn.baseUrl;
-    ribbon.innerHTML = `
-      <span class="status-ribbon-main">${icon('checkCircle', 15)}<span><strong>${esc(t('ribbon.liveTitle'))}:</strong> ${esc(t('ribbon.liveDesc'))}</span></span>
-      <span class="status-ribbon-actions"><a href="#/settings">${esc(t('ribbon.configure'))}</a></span>
-    `;
+    modeDesc.textContent = 'FastAPI connected';
+    ribbon.hidden = true;
+    ribbon.innerHTML = '';
   } else {
+    ribbon.hidden = false;
     modeTitle.textContent = 'Local Browser Mode';
     modeDesc.textContent = 'Browser localStorage';
     ribbon.innerHTML = `
